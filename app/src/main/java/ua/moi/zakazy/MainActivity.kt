@@ -15,6 +15,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -327,6 +329,7 @@ private fun OrdersApp() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GlossyActionButton(label: String, color: Color, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
@@ -341,6 +344,7 @@ private fun GlossyActionButton(label: String, color: Color, modifier: Modifier =
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -584,7 +588,7 @@ private fun runCyrillicOcr(
                 throw IllegalStateException("Не удалось загрузить языковые модели OCR")
             }
             tess?.setImage(bitmap)
-            val text = tess?.utf8Text.orEmpty()
+            val text = tess?.getUTF8Text().orEmpty()
             bitmap.recycle()
             text
         }.getOrElse { "" }

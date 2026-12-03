@@ -345,7 +345,6 @@ private fun GlossyActionButton(label: String, color: Color, modifier: Modifier =
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -367,6 +366,7 @@ private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
     val shape = RoundedCornerShape(14.dp)
     val face = if (active) color else PanelRaised

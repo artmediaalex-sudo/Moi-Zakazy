@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
@@ -136,6 +135,7 @@ private fun OrdersApp() {
     }
     var selectedDate by remember { mutableStateOf(today()) }
     var showEditor by remember { mutableStateOf(false) }
+    var editingOrder by remember { mutableStateOf<Order?>(null) }
     var pageIndex by remember { mutableIntStateOf(0) }
     var viewer by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -188,6 +188,7 @@ private fun OrdersApp() {
                 Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
                 HorizontalDivider()
                 if (order.amount.isNotBlank()) Text("Сумма заказа: ${order.amount} грн", fontSize=24.sp)
+                OutlinedButton(onClick={editingOrder=order}, modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp, Red), colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver)) { Text("РЕДАКТИРОВАТЬ ЗАКАЗ", fontWeight=FontWeight.Bold) }
                 Spacer(Modifier.weight(1f))
                 PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
@@ -320,6 +321,14 @@ private fun OrdersApp() {
             onSave={order -> persist(orders + order); selectedDate=order.date; showEditor=false}
         )
     }
+    editingOrder?.let { existing ->
+        OrderEditor(
+            initial=existing,
+            isEditing=true,
+            onDismiss={editingOrder=null},
+            onSave={updated -> persist(orders.map { if(it.id==existing.id) updated.copy(id=existing.id) else it }); editingOrder=null}
+        )
+    }
 }
 
 @Composable
@@ -353,7 +362,7 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
 }
 
 @Composable
-private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit) {
+private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()->Unit, onSave:(Order)->Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var order by remember { mutableStateOf(initial) }
     var voiceRaw by remember { mutableStateOf(initial.raw) }
@@ -393,7 +402,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
             if (guidedStep >= 0) {
                 order = when (guidedStep) {
                     0 -> order.copy(city=spoken, region="")
-                    1 -> order.copy(branch=spoken.filter { it.isDigit() }.ifBlank { spoken })
+                    1 -> order.copy(branch=spokenNumberToDigits(spoken))
                     2 -> { val parts = spoken.split(" ", limit=2); order.copy(surname=parts[0], firstName=parts.getOrNull(1).orEmpty(), middleName="") }
                     3 -> order.copy(phone=spoken.filter { it.isDigit() || it == '+' })
                     4 -> order.copy(amount=spoken.filter { it.isDigit() || it == ',' || it == '.' }.replace(',', '.'))
@@ -426,7 +435,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
         containerColor = Panel,
         titleContentColor = Silver,
         textContentColor = Silver,
-        onDismissRequest=onDismiss, title={Text("НОВЫЙ ЗАКАЗ", fontWeight=FontWeight.Black, letterSpacing=1.sp)},
+        onDismissRequest=onDismiss, title={Text(if(isEditing) "РЕДАКТИРОВАТЬ ЗАКАЗ" else "НОВЫЙ ЗАКАЗ", fontWeight=FontWeight.Black, letterSpacing=1.sp)},
         text={
             Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -452,7 +461,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                         if(photoUri!=null) runCatching { cameraLauncher.launch(photoUri!!) }
                             .onFailure { Toast.makeText(context,"Не удалось открыть камеру.",Toast.LENGTH_LONG).show() }
                         else Toast.makeText(context,"Не удалось создать фото.",Toast.LENGTH_LONG).show()
-                    },modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Icon(Icons.Default.CameraAlt,null,Modifier.size(17.dp)); Text("Фото",fontSize=11.sp) }
+                    },modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text("Фото",fontSize=11.sp) }
                 }
                 val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""
                 OutlinedTextField(cityRegion,{ value ->
@@ -472,7 +481,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                 Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
             }
         },
-        confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},
+        confirmButton={Button(onClick={onSave(order)}){Text(if(isEditing) "Сохранить изменения" else "Сохранить заказ")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}}
     )
 }
@@ -481,6 +490,29 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
 private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,onValue:(String)->Unit) {
     OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
+}
+
+private fun spokenNumberToDigits(input: String): String {
+    val cleaned = input.lowercase(Locale.ROOT).replace(Regex("""[^\\p{L}\\d+]+"""), " ").trim()
+    if (cleaned.isBlank()) return input.filter { it.isDigit() }.ifBlank { input }
+    if (cleaned.all { it.isDigit() || it == ' ' || it == '+' }) return cleaned.filter { it.isDigit() }.ifBlank { input }
+    val words = mapOf(
+        "ноль" to 0, "нуль" to 0, "один" to 1, "одна" to 1, "одно" to 1, "одну" to 1,
+        "два" to 2, "две" to 2, "три" to 3, "четыре" to 4, "чотири" to 4,
+        "пять" to 5, "п'ять" to 5, "пʼять" to 5, "шесть" to 6, "шість" to 6,
+        "семь" to 7, "сім" to 7, "восемь" to 8, "вісім" to 8, "девять" to 9, "дев'ять" to 9,
+        "десять" to 10, "одиннадцать" to 11, "двенадцать" to 12, "тринадцать" to 13,
+        "четырнадцать" to 14, "пятнадцать" to 15, "шестнадцать" to 16, "семнадцать" to 17,
+        "восемнадцать" to 18, "девятнадцать" to 19, "двадцать" to 20, "двадцять" to 20,
+        "тридцать" to 30, "сорок" to 40, "пятьдесят" to 50, "шестьдесят" to 60,
+        "семьдесят" to 70, "восемьдесят" to 80, "девяносто" to 90
+    )
+    val ignored = setOf("отделение", "відділення", "номер", "нп", "новой", "почты", "нової", "пошти")
+    val tokens = cleaned.split(Regex("""\\s+""")).filter { it !in ignored }
+    if (tokens.isEmpty()) return input.filter { it.isDigit() }.ifBlank { input }
+    if (tokens.all { words[it] != null && words[it]!! < 10 }) return tokens.joinToString("") { words[it].toString() }
+    val value = tokens.sumOf { words[it] ?: 0 }
+    return if (value > 0) value.toString() else input.filter { it.isDigit() }.ifBlank { input }
 }
 
 private fun parseOcr(base: Order, text: String): Order {

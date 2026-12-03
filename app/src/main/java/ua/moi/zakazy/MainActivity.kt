@@ -260,9 +260,9 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
         onDismissRequest=onDismiss, title={Text("Новый заказ", fontWeight=FontWeight.Bold)},
         text={
             Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата")},modifier=Modifier.weight(1f),singleLine=true)
-                    OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"}) { Text(if(speechLanguage=="ru-RU")"RU" else "UK") }
+                OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"},modifier=Modifier.weight(1f)) { Text(if(speechLanguage=="ru-RU")"Язык: RU" else "Мова: UK") }
                     Button(onClick={
                         val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -272,19 +272,17 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
                         }
                         runCatching { speechLauncher.launch(i) }
-                    }) { Icon(Icons.Default.Mic,null); Text("Голос") }
+                    },modifier=Modifier.weight(1f)) { Icon(Icons.Default.Mic,null); Text("Голосовой ввод") }
                 }
-                OutlinedTextField(voiceRaw,{voiceRaw=it; order=order.copy(raw=it)},label={Text("Исходная диктовка")},modifier=Modifier.fillMaxWidth(),minLines=2)
                 Field("Город",order.city){order=order.copy(city=it)}
                 Field("Область",order.region){order=order.copy(region=it)}
-                Field("Отделение Новой почты",order.branch){order=order.copy(branch=it)}
+                OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Field("Фамилия",order.surname){order=order.copy(surname=it)}
                 Field("Имя",order.firstName){order=order.copy(firstName=it)}
-                Field("Отчество",order.middleName){order=order.copy(middleName=it)}
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
-                Field("Сумма заказа / наложки, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
                 Field("Стоимость доставки, грн",order.deliveryCost,KeyboardType.Decimal){order=order.copy(deliveryCost=it)}
-                Text("Статусы выставляются кнопками под заказом.",fontSize=12.sp,color=Color.Gray)
+                Text("Отчество и исходная диктовка убраны из формы. Статусы выставляются после сохранения заказа.",fontSize=12.sp,color=Color.Gray)
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},
@@ -300,12 +298,20 @@ private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,
 
 private fun parseSpeech(base:Order, speech:String):Order {
     val t=speech.lowercase(Locale.ROOT)
+    fun capture(pattern:String, fallback:String= ""):String =
+        Regex(pattern,RegexOption.IGNORE_CASE).find(speech)?.groupValues?.getOrNull(1)?.trim()?.trim(',', '.', ';') ?: fallback
     val phone=Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(speech)?.value?.replace(Regex("""[^\d+]"""),"") ?: base.phone
-    val branch=Regex("""(?:відділен(?:ня|ні)|отделен(?:ие|ии)|нп)\s*(?:номер|№|#)?\s*(\d{1,4})""",RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1) ?: base.branch
+    // Recognize both "Новая почта 3" and "Нова пошта 44595", as well as a spoken branch number.
+    val branchPattern="""(?:нов(?:ая|ой)\s+почт(?:а|ы)|нова\s+пошта|н\s*п|відділен(?:ня|ні)|отделен(?:ие|ии))\s*(?:номер|№|#)?\s*(\d{1,14})"""
+    val branch=Regex(branchPattern,RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1) ?: base.branch
+    val city=capture("""(?:город|місто)\s+([\\p{L}][\\p{L}\\s'’\\-]{1,40}?)(?=,|\\s+(?:область|обл|фамилия|прізвище|телефон|номер|новая почта|нова пошта)|$)""",base.city)
+    val region=capture("""(?:область|обл\.? )\s+([\\p{L}][\\p{L}\\s'’\\-]{1,35}?)(?=,|\\s+(?:город|місто|фамилия|прізвище|телефон|новая почта|нова пошта)|$)""",base.region)
+    val surname=capture("""(?:фамилия|прізвище)\s+([\\p{L}][\\p{L}\\-]{1,30})""",base.surname)
+    val firstName=capture("""(?:имя|ім'я|iм'я)\s+([\\p{L}][\\p{L}\\-]{1,30})""",base.firstName)
     val amount=Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""",RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1)?.replace(",",".") ?: base.amount
     val cod=t.contains("налож") || t.contains("післяплат")
     val paid=t.contains("оплачен") || t.contains("оплачено") || t.contains("предоплат")
-    return base.copy(phone=phone,branch=branch,amount=amount,
+    return base.copy(city=city,region=region,surname=surname,firstName=firstName,phone=phone,branch=branch,amount=amount,
         isCod=if(cod)true else base.isCod,
         isPaid=if(paid)true else if(cod)false else base.isPaid,raw=base.raw)
 }

@@ -1,0 +1,315 @@
+package ua.moi.zakazy
+
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val Red = Color(0xFFD9363E)
+private val Green = Color(0xFF218A58)
+private val Orange = Color(0xFFE89520)
+private fun today() = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date())
+
+data class Order(
+    val id: Long = System.currentTimeMillis(),
+    val date: String = today(),
+    val city: String = "",
+    val region: String = "",
+    val branch: String = "",
+    val surname: String = "",
+    val firstName: String = "",
+    val middleName: String = "",
+    val phone: String = "",
+    val amount: String = "",
+    val deliveryCost: String = "",
+    val raw: String = "",
+    val isCod: Boolean = false,
+    val isPaid: Boolean = false,
+    val myDelivery: Boolean = false
+) {
+    fun toJson() = JSONObject().apply {
+        put("id", id); put("date", date); put("city", city); put("region", region)
+        put("branch", branch); put("surname", surname); put("firstName", firstName)
+        put("middleName", middleName); put("phone", phone); put("amount", amount)
+        put("deliveryCost", deliveryCost); put("raw", raw); put("isCod", isCod)
+        put("isPaid", isPaid); put("myDelivery", myDelivery)
+    }
+    companion object {
+        fun fromJson(o: JSONObject) = Order(
+            id=o.optLong("id", System.currentTimeMillis()), date=o.optString("date", today()),
+            city=o.optString("city"), region=o.optString("region"), branch=o.optString("branch"),
+            surname=o.optString("surname"), firstName=o.optString("firstName"),
+            middleName=o.optString("middleName"), phone=o.optString("phone"),
+            amount=o.optString("amount"), deliveryCost=o.optString("deliveryCost"),
+            raw=o.optString("raw"), isCod=o.optBoolean("isCod"),
+            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery")
+        )
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(245,245,245)
+        window.navigationBarColor = android.graphics.Color.rgb(245,245,245)
+        window.decorView.systemUiVisibility =
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        setContent { MaterialTheme { OrdersApp() } }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrdersApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("orders", 0) }
+    var orders by remember {
+        mutableStateOf(runCatching {
+            val arr = JSONArray(prefs.getString("items", "[]"))
+            (0 until arr.length()).map { Order.fromJson(arr.getJSONObject(it)) }
+        }.getOrDefault(emptyList()))
+    }
+    fun persist(list: List<Order>) {
+        orders = list
+        val arr = JSONArray()
+        list.forEach { arr.put(it.toJson()) }
+        prefs.edit().putString("items", arr.toString()).apply()
+    }
+
+    var selectedDate by remember { mutableStateOf(today()) }
+    var showEditor by remember { mutableStateOf(false) }
+    var pageIndex by remember { mutableIntStateOf(0) }
+    var viewer by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+
+    val dates = orders.map { it.date }.distinct().sortedDescending()
+    val current = orders.filter { it.date == selectedDate }
+        .filter { search.isBlank() || listOf(it.city,it.surname,it.firstName,it.phone).any { s -> s.contains(search,true) } }
+        .sortedBy { it.id }
+
+    Scaffold(
+        containerColor = Color(0xFFF5F5F5),
+        topBar = {
+            TopAppBar(
+                title = { Text(if (viewer) "Просмотр заказа" else "МОИ ЗАКАЗЫ", fontWeight=FontWeight.Bold) },
+                navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Icon(Icons.Default.ArrowBack, null) } },
+                actions = { if (!viewer) IconButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить") } }
+            )
+        },
+        floatingActionButton = { if (!viewer) FloatingActionButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить заказ") } }
+    ) { padding ->
+        if (viewer && current.isNotEmpty()) {
+            val safeIndex = pageIndex.coerceIn(0, current.lastIndex)
+            val order = current[safeIndex]
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(18.dp)
+                    .pointerInput(current, safeIndex) {
+                        var total = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { _, drag -> total += drag },
+                            onDragEnd = {
+                                if (total < -60) pageIndex = (pageIndex + 1).coerceAtMost(current.lastIndex)
+                                if (total > 60) pageIndex = (pageIndex - 1).coerceAtLeast(0)
+                                total = 0f
+                            }
+                        )
+                    },
+                verticalArrangement=Arrangement.spacedBy(16.dp)
+            ) {
+                Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Color.Gray, fontSize=14.sp)
+                Text(order.city.ifBlank { "Город не указан" }, fontSize=32.sp, fontWeight=FontWeight.Bold)
+                Text(order.region, fontSize=20.sp)
+                Text("Отделение Новой почты: ${order.branch.ifBlank { "—" }}", fontSize=22.sp)
+                HorizontalDivider()
+                Text(listOf(order.surname,order.firstName,order.middleName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
+                Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
+                HorizontalDivider()
+                Text("Сумма: ${order.amount.ifBlank{"—"}} грн", fontSize=24.sp)
+                if (order.myDelivery) Text("Моя оплата доставки: ${order.deliveryCost.ifBlank{"сумма не указана"}} грн", color=Orange, fontSize=20.sp)
+                Spacer(Modifier.weight(1f))
+                PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                    IconButton(onClick={pageIndex=(pageIndex-1).coerceAtLeast(0)}) { Icon(Icons.Default.ArrowBack,null) }
+                    Text("Листай влево / вправо", color=Color.Gray, fontSize=13.sp)
+                    IconButton(onClick={pageIndex=(pageIndex+1).coerceAtMost(current.lastIndex)}) { Icon(Icons.Default.ArrowForward,null) }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)) {
+                Text("Папка отправки", color=Color.Gray, fontSize=13.sp)
+                var dateText by remember(selectedDate) { mutableStateOf(selectedDate) }
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+                    OutlinedTextField(dateText, {dateText=it; selectedDate=it}, label={Text("Дата")}, modifier=Modifier.weight(1f), singleLine=true)
+                    if (dates.isNotEmpty()) {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick={expanded=true}) { Text("Папки") }
+                            DropdownMenu(expanded, {expanded=false}) {
+                                dates.forEach { d -> DropdownMenuItem(text={Text(d)}, onClick={selectedDate=d; expanded=false}) }
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth().padding(top=8.dp),
+                    leadingIcon={Icon(Icons.Default.Search,null)}, placeholder={Text("Поиск по фамилии, городу, телефону")}, singleLine=true)
+                Row(Modifier.fillMaxWidth().padding(vertical=12.dp), horizontalArrangement=Arrangement.SpaceBetween) {
+                    Text("Заказы: ${current.size}", fontWeight=FontWeight.Bold, fontSize=20.sp)
+                    TextButton(onClick={viewer=true; pageIndex=0}) { Text("Листать") }
+                }
+                if (current.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
+                        Text("На эту дату заказов пока нет.\nНажми + чтобы добавить первый заказ.", color=Color.Gray)
+                    }
+                } else {
+                    LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp), contentPadding=PaddingValues(bottom=90.dp)) {
+                        itemsIndexed(current, key={_,it->it.id}) { index, order ->
+                            Card(onClick={pageIndex=index; viewer=true}, modifier=Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+                                        Text("Заказ № ${index+1}", fontWeight=FontWeight.Bold)
+                                        Text(order.amount.ifBlank{"Сумма не указана"} + " грн", fontWeight=FontWeight.Bold)
+                                    }
+                                    Text(listOf(order.city,order.branch,order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" • "))
+                                    PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) {
+        OrderEditor(
+            initial=Order(date=selectedDate),
+            onDismiss={showEditor=false},
+            onSave={order -> persist(orders + order); selectedDate=order.date; showEditor=false}
+        )
+    }
+}
+
+@Composable
+private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        PaymentButton("Наложка", order.isCod, Red, Modifier.weight(1f)) {
+            onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
+        }
+        PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f)) {
+            onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
+        }
+        PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f)) {
+            onChange(order.copy(myDelivery=!order.myDelivery))
+        }
+    }
+}
+
+@Composable
+private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
+    OutlinedButton(
+        onClick=onClick, modifier=modifier.heightIn(min=46.dp),
+        border=BorderStroke(if(active) 2.dp else 1.dp, if(active) color else Color.LightGray),
+        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active) color else Color.Transparent,
+            contentColor=if(active) Color.White else Color.DarkGray),
+        contentPadding=PaddingValues(horizontal=4.dp, vertical=8.dp),
+        shape=RoundedCornerShape(10.dp)
+    ) { Text(label, fontSize=11.sp, fontWeight=if(active) FontWeight.Bold else FontWeight.Normal) }
+}
+
+@Composable
+private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit) {
+    var order by remember { mutableStateOf(initial) }
+    var voiceRaw by remember { mutableStateOf(initial.raw) }
+    var speechLanguage by remember { mutableStateOf("ru-RU") }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            voiceRaw = listOf(voiceRaw,spoken).filter{it.isNotBlank()}.joinToString(". ")
+            order = parseSpeech(order.copy(raw=voiceRaw), spoken)
+        }
+    }
+    AlertDialog(
+        onDismissRequest=onDismiss,
+        title={Text("Новый заказ", fontWeight=FontWeight.Bold)},
+        text={
+            Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
+                    OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата")},modifier=Modifier.weight(1f),singleLine=true)
+                    OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"}) { Text(if(speechLanguage=="ru-RU")"RU" else "UK") }
+                    Button(onClick={
+                        val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_PROMPT,"Продиктуйте данные заказа")
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE,speechLanguage)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,speechLanguage)
+                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
+                        }
+                        runCatching { speechLauncher.launch(i) }
+                    }) { Icon(Icons.Default.Mic,null); Text("Голос") }
+                }
+                OutlinedTextField(voiceRaw,{voiceRaw=it; order=order.copy(raw=it)},label={Text("Исходная диктовка")},modifier=Modifier.fillMaxWidth(),minLines=2)
+                Field("Город",order.city){order=order.copy(city=it)}
+                Field("Область",order.region){order=order.copy(region=it)}
+                Field("Отделение Новой почты",order.branch){order=order.copy(branch=it)}
+                Field("Фамилия",order.surname){order=order.copy(surname=it)}
+                Field("Имя",order.firstName){order=order.copy(firstName=it)}
+                Field("Отчество",order.middleName){order=order.copy(middleName=it)}
+                Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
+                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                Field("Стоимость доставки, грн",order.deliveryCost,KeyboardType.Decimal){order=order.copy(deliveryCost=it)}
+                Text("Статусы можно выставить кнопками под заказом.",fontSize=12.sp,color=Color.Gray)
+            }
+        },
+        confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},
+        dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}}
+    )
+}
+
+@Composable
+private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,onValue:(String)->Unit) {
+    OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
+        keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
+}
+
+private fun parseSpeech(base:Order, speech:String):Order {
+    val t=speech.lowercase(Locale.ROOT)
+    val phone=Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(speech)?.value?.replace(Regex("""[^\d+]"""),"") ?: base.phone
+    val branch=Regex("""(?:відділен(?:ня|ні)|отделен(?:ие|ии)|нп)\s*(?:номер|№|#)?\s*(\d{1,4})""",RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1) ?: base.branch
+    val amount=Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""",RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1)?.replace(",",".") ?: base.amount
+    val cod=t.contains("налож") || t.contains("післяплат")
+    val paid=t.contains("оплачен") || t.contains("оплачено") || t.contains("предоплат")
+    return base.copy(phone=phone,branch=branch,amount=amount,isCod=if(cod)true else base.isCod,
+        isPaid=if(paid)true else if(cod)false else base.isPaid,raw=base.raw)
+}

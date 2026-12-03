@@ -3,11 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-
 android {
     namespace = "ua.moi.zakazy"
     compileSdk = 35
-
     defaultConfig {
         applicationId = "ua.moi.zakazy"
         minSdk = 26
@@ -17,7 +15,6 @@ android {
     }
     buildFeatures { compose = true }
 }
-
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")

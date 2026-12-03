@@ -108,13 +108,11 @@ private fun OrdersApp() {
         list.forEach { arr.put(it.toJson()) }
         prefs.edit().putString("items", arr.toString()).apply()
     }
-
     var selectedDate by remember { mutableStateOf(today()) }
     var showEditor by remember { mutableStateOf(false) }
     var pageIndex by remember { mutableIntStateOf(0) }
     var viewer by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
-
     val dates = orders.map { it.date }.distinct().sortedDescending()
     val current = orders.filter { it.date == selectedDate }
         .filter { search.isBlank() || listOf(it.city,it.surname,it.firstName,it.phone).any { s -> s.contains(search,true) } }
@@ -238,13 +236,11 @@ private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
 
 @Composable
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
-    OutlinedButton(
-        onClick=onClick, modifier=modifier.heightIn(min=46.dp),
+    OutlinedButton(onClick=onClick, modifier=modifier.heightIn(min=46.dp),
         border=BorderStroke(if(active) 2.dp else 1.dp, if(active) color else Color.LightGray),
         colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active) color else Color.Transparent,
             contentColor=if(active) Color.White else Color.DarkGray),
-        contentPadding=PaddingValues(horizontal=4.dp, vertical=8.dp),
-        shape=RoundedCornerShape(10.dp)
+        contentPadding=PaddingValues(horizontal=4.dp, vertical=8.dp), shape=RoundedCornerShape(10.dp)
     ) { Text(label, fontSize=11.sp, fontWeight=if(active) FontWeight.Bold else FontWeight.Normal) }
 }
 
@@ -261,8 +257,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
         }
     }
     AlertDialog(
-        onDismissRequest=onDismiss,
-        title={Text("Новый заказ", fontWeight=FontWeight.Bold)},
+        onDismissRequest=onDismiss, title={Text("Новый заказ", fontWeight=FontWeight.Bold)},
         text={
             Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
@@ -287,9 +282,9 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                 Field("Имя",order.firstName){order=order.copy(firstName=it)}
                 Field("Отчество",order.middleName){order=order.copy(middleName=it)}
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
-                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                Field("Сумма заказа / наложки, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
                 Field("Стоимость доставки, грн",order.deliveryCost,KeyboardType.Decimal){order=order.copy(deliveryCost=it)}
-                Text("Статусы можно выставить кнопками под заказом.",fontSize=12.sp,color=Color.Gray)
+                Text("Статусы выставляются кнопками под заказом.",fontSize=12.sp,color=Color.Gray)
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},
@@ -310,6 +305,7 @@ private fun parseSpeech(base:Order, speech:String):Order {
     val amount=Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""",RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1)?.replace(",",".") ?: base.amount
     val cod=t.contains("налож") || t.contains("післяплат")
     val paid=t.contains("оплачен") || t.contains("оплачено") || t.contains("предоплат")
-    return base.copy(phone=phone,branch=branch,amount=amount,isCod=if(cod)true else base.isCod,
+    return base.copy(phone=phone,branch=branch,amount=amount,
+        isCod=if(cod)true else base.isCod,
         isPaid=if(paid)true else if(cod)false else base.isPaid,raw=base.raw)
 }

@@ -10,8 +10,8 @@ android {
         applicationId = "ua.moi.zakazy"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.6"
+        versionCode = 6
+        versionName = "0.7"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -31,5 +31,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-cyrillic:16.0.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

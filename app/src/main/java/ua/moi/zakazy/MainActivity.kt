@@ -38,6 +38,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -165,7 +166,20 @@ private fun OrdersApp() {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Carbon, titleContentColor = Silver, navigationIconContentColor = Silver, actionIconContentColor = Red),
-                title = { Text(if (viewer) "TAD AUTO  /  ЗАКАЗ" else "TAD AUTO", fontWeight=FontWeight.Black, letterSpacing=1.4.sp) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            contentDescription = "Логотип TAD AUTO",
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Text(
+                            if (viewer) "TAD AUTO  /  ЗАКАЗ" else "TAD AUTO",
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.4.sp
+                        )
+                    }
+                },
                 navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Icon(Icons.Default.ArrowBack, null) } },
                 actions = { if (!viewer) IconButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить") } }
             )
@@ -462,29 +476,44 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
         text={
             Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"},modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text(if(speechLanguage=="ru-RU")"RU" else "UK",fontSize=12.sp) }
-                    Button(onClick={ startGuided?.invoke(0) },modifier=Modifier.weight(1.15f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Icon(Icons.Default.Mic,null,Modifier.size(17.dp)); Text("Старт",fontSize=11.sp) }
-                    OutlinedButton(onClick={
-                        val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT,"Продиктуйте данные заказа")
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE,speechLanguage)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,speechLanguage)
-                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
-                        }
-                        runCatching { speechLauncher.launch(i) }
-                    },modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text("Текст",fontSize=11.sp) }
-                    OutlinedButton(onClick={
-                        val values=ContentValues().apply {
-                            put(MediaStore.Images.Media.DISPLAY_NAME, "TAD_AUTO_photo.jpg")
-                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                        }
-                        photoUri=context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)
-                        if(photoUri!=null) runCatching { cameraLauncher.launch(photoUri!!) }
-                            .onFailure { Toast.makeText(context,"Не удалось открыть камеру.",Toast.LENGTH_LONG).show() }
-                        else Toast.makeText(context,"Не удалось создать фото.",Toast.LENGTH_LONG).show()
-                    },modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text("Фото",fontSize=11.sp) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = { speechLanguage = if (speechLanguage == "ru-RU") "uk-UA" else "ru-RU" },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text(if (speechLanguage == "ru-RU") "RU" else "UK", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = { startGuided?.invoke(0) },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Mic, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Старт", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Продиктуйте данные заказа")
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
+                                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                            }
+                            runCatching { speechLauncher.launch(intent) }
+                                .onFailure { Toast.makeText(context, "Не удалось запустить распознавание речи.", Toast.LENGTH_LONG).show() }
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Текст", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""
                 OutlinedTextField(cityRegion,{ value ->

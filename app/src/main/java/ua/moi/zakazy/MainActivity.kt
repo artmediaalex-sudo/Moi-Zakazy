@@ -493,7 +493,7 @@ private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,
 }
 
 private fun spokenNumberToDigits(input: String): String {
-    val cleaned = input.lowercase(Locale.ROOT).replace(Regex("""[^\\p{L}\\d+]+"""), " ").trim()
+    val cleaned = input.lowercase(Locale.ROOT).replace(Regex("""[^\p{L}\d+]+"""), " ").trim()
     if (cleaned.isBlank()) return input.filter { it.isDigit() }.ifBlank { input }
     if (cleaned.all { it.isDigit() || it == ' ' || it == '+' }) return cleaned.filter { it.isDigit() }.ifBlank { input }
     val words = mapOf(
@@ -508,7 +508,7 @@ private fun spokenNumberToDigits(input: String): String {
         "семьдесят" to 70, "восемьдесят" to 80, "девяносто" to 90
     )
     val ignored = setOf("отделение", "відділення", "номер", "нп", "новой", "почты", "нової", "пошти")
-    val tokens = cleaned.split(Regex("""\\s+""")).filter { it !in ignored }
+    val tokens = cleaned.split(Regex("""\s+""")).filter { it !in ignored }
     if (tokens.isEmpty()) return input.filter { it.isDigit() }.ifBlank { input }
     if (tokens.all { words[it] != null && words[it]!! < 10 }) return tokens.joinToString("") { words[it].toString() }
     val value = tokens.sumOf { words[it] ?: 0 }

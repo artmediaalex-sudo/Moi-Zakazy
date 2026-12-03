@@ -30,7 +30,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("com.google.mlkit:text-recognition-cyrillic:16.0.1")
+    implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

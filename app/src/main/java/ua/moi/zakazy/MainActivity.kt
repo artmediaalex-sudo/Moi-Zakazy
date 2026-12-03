@@ -45,6 +45,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
 import com.googlecode.tesseract.android.TessBaseAPI
 import java.io.File
 import java.util.concurrent.Executors
@@ -185,7 +192,7 @@ private fun OrdersApp() {
             ) {
                 Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Muted, fontSize=14.sp, fontWeight=FontWeight.SemiBold)
                 Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=32.sp, fontWeight=FontWeight.Bold)
-                Text("Отделение Новой почты: ${order.branch.ifBlank { "—" }}", fontSize=22.sp)
+                Text("НП ${order.branch.ifBlank { "—" }}", fontSize=22.sp)
                 HorizontalDivider(color=Color(0xFF394657))
                 Text(listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
                 Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
@@ -399,11 +406,13 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
         val uri = photoUri
         if (success && uri != null) {
             runCyrillicOcr(context, uri) { recognized ->
-                if (recognized.isNotBlank()) {
+                if (recognized.startsWith("__OCR_ERROR__:")) {
+                    Toast.makeText(context, recognized.removePrefix("__OCR_ERROR__:").take(180), Toast.LENGTH_LONG).show()
+                } else if (recognized.isNotBlank()) {
                     order = parseOcr(order, recognized)
                     Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
                 } else {
-                    Toast.makeText(context, "Не удалось распознать текст. Попробуй сфотографировать ближе и ровнее.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Камера сделала фото, но OCR не нашёл текст. Попробуй снять накладную ровно, без бликов и ближе.", Toast.LENGTH_LONG).show()
                 }
             }
         } else if (uri != null) {
@@ -569,32 +578,85 @@ private fun runCyrillicOcr(
 ) {
     ocrExecutor.execute {
         var tess: TessBaseAPI? = null
-        val recognized = runCatching {
+        val result = runCatching {
             val dataRoot = File(context.filesDir, "tesseract")
             val tessdata = File(dataRoot, "tessdata")
             if (!tessdata.exists()) tessdata.mkdirs()
             listOf("rus.traineddata", "ukr.traineddata").forEach { name ->
                 val target = File(tessdata, name)
-                if (!target.exists() || target.length() == 0L) {
+                if (!target.exists() || target.length() < 100_000L) {
                     context.assets.open("tessdata/$name").use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
                     }
                 }
+                check(target.exists() && target.length() > 100_000L) { "OCR language file is missing: $name" }
             }
-            val bitmap = context.contentResolver.openInputStream(uri)?.use {
+
+            val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+
+            val source = context.contentResolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it)
-            } ?: throw IllegalStateException("Не удалось открыть фото")
-            tess = TessBaseAPI()
-            if (tess?.init(dataRoot.absolutePath, "rus+ukr") != true) {
-                throw IllegalStateException("Не удалось загрузить языковые модели OCR")
+            } ?: throw IllegalStateException("Не удалось открыть фотографию")
+            var bitmap = source
+            val rotation = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
             }
-            tess?.setImage(bitmap)
-            val text = tess?.getUTF8Text().orEmpty()
+            if (rotation != 0f) {
+                val matrix = Matrix().apply { postRotate(rotation) }
+                bitmap = Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+                if (bitmap !== source) source.recycle()
+            }
+
+            // Bring small photos up to readable size and limit very large camera images.
+            val longest = maxOf(bitmap.width, bitmap.height)
+            val scale = when {
+                longest < 1500 -> 1.5f
+                longest > 2600 -> 2600f / longest
+                else -> 1f
+            }
+            if (scale != 1f) {
+                val scaled = Bitmap.createScaledBitmap(
+                    bitmap,
+                    (bitmap.width * scale).toInt().coerceAtLeast(1),
+                    (bitmap.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (scaled !== bitmap) bitmap.recycle()
+                bitmap = scaled
+            }
+
+            // Grayscale image with a little contrast helps receipts and shipping labels.
+            val processed = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            }
+            Canvas(processed).drawBitmap(bitmap, 0f, 0f, paint)
             bitmap.recycle()
+
+            tess = TessBaseAPI()
+            check(tess?.init(dataRoot.absolutePath, "rus+ukr") == true) {
+                "Не удалось загрузить русскую/украинскую OCR-модель"
+            }
+            tess?.setVariable("user_defined_dpi", "300")
+            tess?.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+            tess?.setImage(processed)
+            val text = tess?.getUTF8Text().orEmpty()
+            processed.recycle()
             text
-        }.getOrElse { "" }
+        }.fold(
+            onSuccess = { it },
+            onFailure = { "__OCR_ERROR__: Ошибка OCR: ${it.message ?: it.javaClass.simpleName}" }
+        )
         runCatching { tess?.recycle() }
-        android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(recognized) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(result) }
     }
 }
 

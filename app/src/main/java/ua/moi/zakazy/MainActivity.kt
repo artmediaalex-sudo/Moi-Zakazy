@@ -31,6 +31,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -227,24 +228,32 @@ private fun OrdersApp() {
 
 @Composable
 private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        PaymentButton("Наложка", order.isCod, Red, Modifier.weight(1f)) {
-            onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(9.dp), verticalAlignment=Alignment.CenterVertically) {
+            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f)) {
+                onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
+            }
+            if (order.isCod && order.amount.isNotBlank()) {
+                Text(order.amount + " грн", color=Red, fontWeight=FontWeight.Bold, fontSize=16.sp)
+            }
         }
-        PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f)) {
-            onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
+        PaymentButton("Оплачено", order.isPaid, Green, Modifier.fillMaxWidth()) {
+            onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod, amount=if(!order.isPaid) "" else order.amount))
+        }
+        PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.fillMaxWidth()) {
+            onChange(order.copy(myDelivery=!order.myDelivery))
         }
     }
 }
 
 @Composable
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
-    OutlinedButton(onClick=onClick, modifier=modifier.heightIn(min=46.dp),
-        border=BorderStroke(if(active) 2.dp else 1.dp, if(active) color else Color.LightGray),
-        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active) color else Color.Transparent,
-            contentColor=if(active) Color.White else Color.DarkGray),
-        contentPadding=PaddingValues(horizontal=4.dp, vertical=8.dp), shape=RoundedCornerShape(10.dp)
-    ) { Text(label, fontSize=11.sp, fontWeight=if(active) FontWeight.Bold else FontWeight.Normal) }
+    val shape = RoundedCornerShape(14.dp)
+    OutlinedButton(onClick=onClick, modifier=modifier.heightIn(min=52.dp).shadow(if(active) 4.dp else 2.dp, shape),
+        border=BorderStroke(if(active) 2.5.dp else 1.2.dp, if(active) color else Color(0xFFB8B8B8)),
+        colors=ButtonDefaults.outlinedButtonColors(containerColor=Color.Transparent, contentColor=if(active) color else Color.DarkGray),
+        contentPadding=PaddingValues(horizontal=12.dp, vertical=10.dp), shape=shape
+    ) { Text(label, fontSize=14.sp, fontWeight=if(active) FontWeight.Bold else FontWeight.Medium) }
 }
 
 @Composable
@@ -325,9 +334,11 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                     order=order.copy(surname=parts.firstOrNull().orEmpty(),firstName=parts.getOrNull(1).orEmpty(),middleName="")
                 },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
-                Field("Сумма, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
-                Text("Выбери статус оплаты:",fontSize=13.sp,color=Color.Gray)
+                Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
                 PaymentButtons(order) { order=it }
+                if (order.isCod) {
+                    Field("Сумма наложенного платежа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                }
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},

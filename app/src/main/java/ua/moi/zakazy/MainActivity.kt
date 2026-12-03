@@ -50,7 +50,7 @@ import java.util.Date
 import java.util.Locale
 
 private val Red = Color(0xFFFF343B)
-private val Green = Color(0xFFB7C5D8)
+private val Green = Color(0xFF25C46A)
 private val Orange = Color(0xFFDA7A42)
 private val Carbon = Color(0xFF090D14)
 private val Panel = Color(0xFF151C28)
@@ -394,8 +394,8 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
         text={
             Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"},modifier=Modifier.weight(1f)) { Text(if(speechLanguage=="ru-RU")"Язык: RU" else "Мова: UK") }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
+                    OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"},modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text(if(speechLanguage=="ru-RU")"RU" else "UK",fontSize=12.sp) }
                     Button(onClick={
                         val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -405,17 +405,17 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
                         }
                         runCatching { speechLauncher.launch(i) }
-                    },modifier=Modifier.weight(1f)) { Icon(Icons.Default.Mic,null); Text("Голос") }
+                    },modifier=Modifier.weight(1.15f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Icon(Icons.Default.Mic,null,Modifier.size(17.dp)); Text("Голос",fontSize=11.sp) }
                     OutlinedButton(onClick={
                         val values=ContentValues().apply {
-                            put(MediaStore.Images.Media.DISPLAY_NAME, "MoiZakazy_photo.jpg")
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "TAD_AUTO_photo.jpg")
                             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                         }
                         photoUri=context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)
                         if(photoUri!=null) runCatching { cameraLauncher.launch(photoUri!!) }
                             .onFailure { Toast.makeText(context,"Не удалось открыть камеру.",Toast.LENGTH_LONG).show() }
                         else Toast.makeText(context,"Не удалось создать фото.",Toast.LENGTH_LONG).show()
-                    },modifier=Modifier.weight(1f)) { Icon(Icons.Default.CameraAlt,null); Text("Камера") }
+                    },modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Icon(Icons.Default.CameraAlt,null,Modifier.size(17.dp)); Text("Фото",fontSize=11.sp) }
                 }
                 val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""
                 OutlinedTextField(cityRegion,{ value ->
@@ -432,9 +432,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
                 Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
                 PaymentButtons(order) { order=it }
-                if (order.isCod) {
-                    Field("Сумма наложенного платежа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
-                }
+                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},

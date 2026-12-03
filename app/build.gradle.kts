@@ -10,8 +10,8 @@ android {
         applicationId = "ua.moi.zakazy"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.7"
+        versionCode = 7
+        versionName = "0.8"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -30,6 +30,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

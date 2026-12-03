@@ -345,6 +345,7 @@ private fun GlossyActionButton(label: String, color: Color, modifier: Modifier =
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {

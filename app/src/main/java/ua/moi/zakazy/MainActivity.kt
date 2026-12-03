@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -100,7 +103,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun OrdersApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -201,14 +204,30 @@ private fun OrdersApp() {
                 } else {
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp), contentPadding=PaddingValues(bottom=90.dp)) {
                         itemsIndexed(current, key={_,it->it.id}) { index, order ->
-                            Card(onClick={pageIndex=index; viewer=true}, modifier=Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-                                        Text("Заказ № ${index+1}", fontWeight=FontWeight.Bold)
-                                        Text(if(order.isCod) order.amount.ifBlank{"Сумма не указана"} + " грн" else if(order.isPaid) "Оплачено" else "Статус не выбран", fontWeight=FontWeight.Bold)
+                            var menuExpanded by remember(order.id) { mutableStateOf(false) }
+                            Box {
+                                Card(modifier=Modifier.fillMaxWidth().combinedClickable(
+                                    onClick={pageIndex=index; viewer=true},
+                                    onLongClick={menuExpanded=true}
+                                )) {
+                                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+                                            Text("Заказ № ${index+1}", fontWeight=FontWeight.Bold)
+                                            Text(if(order.isCod) order.amount.ifBlank{"Сумма не указана"} + " грн" else if(order.isPaid) "Оплачено" else "Статус не выбран", fontWeight=FontWeight.Bold)
+                                        }
+                                        Text(listOf(order.city + if(order.region.isNotBlank()) " (" + order.region + ")" else "",order.branch,order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" • "))
+                                        PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                                     }
-                                    Text(listOf(order.city + if(order.region.isNotBlank()) " (" + order.region + ")" else "",order.branch,order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" • "))
-                                    PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
+                                }
+                                DropdownMenu(expanded=menuExpanded, onDismissRequest={menuExpanded=false}) {
+                                    DropdownMenuItem(
+                                        text={Text("Удалить заказ", color=Red)},
+                                        onClick={
+                                            menuExpanded=false
+                                            persist(orders.filterNot { it.id==order.id })
+                                        },
+                                        leadingIcon={Icon(Icons.Default.Delete, contentDescription=null, tint=Red)}
+                                    )
                                 }
                             }
                         }

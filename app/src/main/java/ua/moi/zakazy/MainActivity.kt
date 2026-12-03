@@ -156,15 +156,13 @@ private fun OrdersApp() {
                 verticalArrangement=Arrangement.spacedBy(16.dp)
             ) {
                 Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Color.Gray, fontSize=14.sp)
-                Text(order.city.ifBlank { "Город не указан" }, fontSize=32.sp, fontWeight=FontWeight.Bold)
-                Text(order.region, fontSize=20.sp)
+                Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=32.sp, fontWeight=FontWeight.Bold)
                 Text("Отделение Новой почты: ${order.branch.ifBlank { "—" }}", fontSize=22.sp)
                 HorizontalDivider()
-                Text(listOf(order.surname,order.firstName,order.middleName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
+                Text(listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
                 Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
                 HorizontalDivider()
                 Text("Сумма: ${order.amount.ifBlank{"—"}} грн", fontSize=24.sp)
-                if (order.myDelivery) Text("Моя оплата доставки: ${order.deliveryCost.ifBlank{"сумма не указана"}} грн", color=Orange, fontSize=20.sp)
                 Spacer(Modifier.weight(1f))
                 PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
@@ -236,9 +234,6 @@ private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
         PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f)) {
             onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
         }
-        PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f)) {
-            onChange(order.copy(myDelivery=!order.myDelivery))
-        }
     }
 }
 
@@ -254,6 +249,7 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
 
 @Composable
 private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var order by remember { mutableStateOf(initial) }
     var voiceRaw by remember { mutableStateOf(initial.raw) }
     var speechLanguage by remember { mutableStateOf("ru-RU") }
@@ -316,15 +312,22 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                         else Toast.makeText(context,"Не удалось создать фото.",Toast.LENGTH_LONG).show()
                     },modifier=Modifier.weight(1f)) { Icon(Icons.Default.CameraAlt,null); Text("Камера") }
                 }
-                Field("Город",order.city){order=order.copy(city=it)}
-                Field("Область",order.region){order=order.copy(region=it)}
+                val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""
+                OutlinedTextField(cityRegion,{ value ->
+                    val match = Regex("""^(.+?)\s*\((.+?)\)\s*$""").matchEntire(value.trim())
+                    order = if (match != null) order.copy(city=match.groupValues[1].trim(), region=match.groupValues[2].trim())
+                    else order.copy(city=value.trim(), region="")
+                },label={Text("Город (область)")},placeholder={Text("Харьков (Харьковская область)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                Field("Фамилия",order.surname){order=order.copy(surname=it)}
-                Field("Имя",order.firstName){order=order.copy(firstName=it)}
+                val recipient = listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ")
+                OutlinedTextField(recipient,{ value ->
+                    val parts=value.trim().split(Regex("""\s+"""),limit=2)
+                    order=order.copy(surname=parts.firstOrNull().orEmpty(),firstName=parts.getOrNull(1).orEmpty(),middleName="")
+                },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
-                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
-                Field("Стоимость доставки, грн",order.deliveryCost,KeyboardType.Decimal){order=order.copy(deliveryCost=it)}
-                Text("Отчество и исходная диктовка убраны из формы. Статусы выставляются после сохранения заказа.",fontSize=12.sp,color=Color.Gray)
+                Field("Сумма, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                Text("Выбери статус оплаты:",fontSize=13.sp,color=Color.Gray)
+                PaymentButtons(order) { order=it }
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text("Сохранить заказ")}},
@@ -365,20 +368,25 @@ private fun parseOcr(base: Order, text: String): Order {
 
 private fun parseSpeech(base:Order, speech:String):Order {
     val t=speech.lowercase(Locale.ROOT)
-    fun capture(pattern:String, fallback:String= ""):String =
+    fun capture(pattern:String, fallback:String):String =
         Regex(pattern,RegexOption.IGNORE_CASE).find(speech)?.groupValues?.getOrNull(1)?.trim()?.trim(',', '.', ';') ?: fallback
     val phone=Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(speech)?.value?.replace(Regex("""[^\d+]"""),"") ?: base.phone
-    // Recognize both "Новая почта 3" and "Нова пошта 44595", as well as a spoken branch number.
     val branchPattern="""(?:нов(?:ая|ой)\s+почт(?:а|ы)|нова\s+пошта|н\s*п|відділен(?:ня|ні)|отделен(?:ие|ии))\s*(?:номер|№|#)?\s*(\d{1,14})"""
     val branch=Regex(branchPattern,RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1) ?: base.branch
-    val city=capture("""(?:город|місто)\s+([\\p{L}][\\p{L}\\s'’\\-]{1,40}?)(?=,|\\s+(?:область|обл|фамилия|прізвище|телефон|номер|новая почта|нова пошта)|$)""",base.city)
-    val region=capture("""(?:область|обл\.? )\s+([\\p{L}][\\p{L}\\s'’\\-]{1,35}?)(?=,|\\s+(?:город|місто|фамилия|прізвище|телефон|новая почта|нова пошта)|$)""",base.region)
-    val surname=capture("""(?:фамилия|прізвище)\s+([\\p{L}][\\p{L}\\-]{1,30})""",base.surname)
-    val firstName=capture("""(?:имя|ім'я|iм'я)\s+([\\p{L}][\\p{L}\\-]{1,30})""",base.firstName)
-    val amount=Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""",RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1)?.replace(",",".") ?: base.amount
+    val city=capture("""(?:город|місто)\s+([^,;.!]+)""",base.city)
+    val region=capture("""(?:область|обл\.?)\s+([^,;.!]+)""",base.region)
+    val recipient=capture("""(?:получатель|одержувач|фамилия\s+и\s+имя|прізвище\s+та\s+ім'я)\s+([^,;.!]+)""","")
+    val surnameLabel=capture("""(?:фамилия|прізвище)\s+([\p{L}][\p{L}\-']*)""",base.surname)
+    val firstLabel=capture("""(?:имя|ім'я)\s+([\p{L}][\p{L}\-']*)""",base.firstName)
+    val recipientParts=recipient.trim().split(Regex("""\s+"""),limit=2)
+    val surname=if(recipientParts.isNotEmpty() && recipient.isNotBlank()) recipientParts[0] else surnameLabel
+    val firstName=if(recipientParts.size>1) recipientParts[1] else firstLabel
+    val amount=Regex("""(?:сумма|сума|наложка|післяплата|наложенный\s+платеж)?\s*(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""",RegexOption.IGNORE_CASE)
+        .find(speech)?.groupValues?.get(1)?.replace(",",".") ?: base.amount
     val cod=t.contains("налож") || t.contains("післяплат")
     val paid=t.contains("оплачен") || t.contains("оплачено") || t.contains("предоплат")
-    return base.copy(city=city,region=region,surname=surname,firstName=firstName,phone=phone,branch=branch,amount=amount,
-        isCod=if(cod)true else base.isCod,
+    return base.copy(city=city,region=region,surname=surname,firstName=firstName,middleName="",
+        phone=phone,branch=branch,amount=amount,
+        isCod=if(cod)true else if(paid)false else base.isCod,
         isPaid=if(paid)true else if(cod)false else base.isPaid,raw=base.raw)
 }

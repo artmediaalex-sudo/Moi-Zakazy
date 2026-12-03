@@ -163,7 +163,7 @@ private fun OrdersApp() {
                 Text(listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
                 Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
                 HorizontalDivider()
-                Text("Сумма: ${order.amount.ifBlank{"—"}} грн", fontSize=24.sp)
+                if (order.isCod) Text("Наложенный платёж: ${order.amount.ifBlank{"сумма не указана"}} грн", fontSize=24.sp)
                 Spacer(Modifier.weight(1f))
                 PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
@@ -205,9 +205,9 @@ private fun OrdersApp() {
                                 Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
                                         Text("Заказ № ${index+1}", fontWeight=FontWeight.Bold)
-                                        Text(order.amount.ifBlank{"Сумма не указана"} + " грн", fontWeight=FontWeight.Bold)
+                                        Text(if(order.isCod) order.amount.ifBlank{"Сумма не указана"} + " грн" else if(order.isPaid) "Оплачено" else "Статус не выбран", fontWeight=FontWeight.Bold)
                                     }
-                                    Text(listOf(order.city,order.branch,order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" • "))
+                                    Text(listOf(order.city + if(order.region.isNotBlank()) " (" + order.region + ")" else "",order.branch,order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" • "))
                                     PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                                 }
                             }

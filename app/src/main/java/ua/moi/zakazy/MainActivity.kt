@@ -1,6 +1,10 @@
 package ua.moi.zakazy
 
+import android.content.ContentValues
 import android.content.Intent
+import android.net.Uri
+import android.provider.MediaStore
+import android.widget.Toast
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -31,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -249,6 +257,30 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
     var order by remember { mutableStateOf(initial) }
     var voiceRaw by remember { mutableStateOf(initial.raw) }
     var speechLanguage by remember { mutableStateOf("ru-RU") }
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = photoUri
+        if (success && uri != null) {
+            runCatching { InputImage.fromFilePath(context, uri) }
+                .onSuccess { image ->
+                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    recognizer.process(image)
+                        .addOnSuccessListener { result ->
+                            order = parseOcr(order, result.text)
+                            Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
+                        }
+                        .addOnFailureListener {
+                            Toast.makeText(context, "Не удалось распознать текст на фото.", Toast.LENGTH_LONG).show()
+                        }
+                        .addOnCompleteListener { recognizer.close() }
+                }
+                .onFailure {
+                    Toast.makeText(context, "Не удалось открыть фотографию.", Toast.LENGTH_LONG).show()
+                }
+        } else if (uri != null) {
+            context.contentResolver.delete(uri, null, null)
+        }
+    }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
@@ -272,7 +304,17 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
                         }
                         runCatching { speechLauncher.launch(i) }
-                    },modifier=Modifier.weight(1f)) { Icon(Icons.Default.Mic,null); Text("Голосовой ввод") }
+                    },modifier=Modifier.weight(1f)) { Icon(Icons.Default.Mic,null); Text("Голос") }
+                    OutlinedButton(onClick={
+                        val values=ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "MoiZakazy_photo.jpg")
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                        }
+                        photoUri=context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values)
+                        if(photoUri!=null) runCatching { cameraLauncher.launch(photoUri!!) }
+                            .onFailure { Toast.makeText(context,"Не удалось открыть камеру.",Toast.LENGTH_LONG).show() }
+                        else Toast.makeText(context,"Не удалось создать фото.",Toast.LENGTH_LONG).show()
+                    },modifier=Modifier.weight(1f)) { Icon(Icons.Default.CameraAlt,null); Text("Камера") }
                 }
                 Field("Город",order.city){order=order.copy(city=it)}
                 Field("Область",order.region){order=order.copy(region=it)}
@@ -294,6 +336,31 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
 private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,onValue:(String)->Unit) {
     OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
+}
+
+private fun parseOcr(base: Order, text: String): Order {
+    val lines = text.lines().map { it.trim() }.filter { it.isNotBlank() }
+    fun valueAfter(labels: List<String>, fallback: String): String {
+        for (i in lines.indices) {
+            val line = lines[i]
+            val label = labels.firstOrNull { line.startsWith(it, ignoreCase = true) } ?: continue
+            val value = line.substring(label.length).trim().trim(':', '-', ' ')
+            if (value.isNotBlank()) return value
+            if (i + 1 < lines.size) return lines[i + 1]
+        }
+        return fallback
+    }
+    val branchMatch = Regex("""(?i)(?:нова\s+пошта|новая\s+почта|н\s*п|відділен(?:ня|ні)|отделен(?:ие|ии))\s*(?:№|номер|#)?\s*[:\-]?\s*(\d{1,14})""").find(text)
+    val phone = Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(text)?.value?.replace(Regex("""[^\d+]"""), "") ?: base.phone
+    val amount = Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.replace(",", ".") ?: base.amount
+    val delivery = Regex("""(?:доставк[аи]|пересылк[аи])\s*[:\-]?\s*(\d+(?:[.,]\d{1,2})?)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.replace(",", ".") ?: base.deliveryCost
+    val city = valueAfter(listOf("Місто", "Город", "Населений пункт"), base.city)
+    val region = valueAfter(listOf("Область", "Обл."), base.region)
+    val surname = valueAfter(listOf("Прізвище", "Фамилия"), base.surname)
+    val firstName = valueAfter(listOf("Ім'я", "Имя"), base.firstName)
+    val branch = branchMatch?.groupValues?.get(1) ?: base.branch
+    return base.copy(city=city, region=region, surname=surname, firstName=firstName,
+        phone=phone, branch=branch, amount=amount, deliveryCost=delivery, raw=text)
 }
 
 private fun parseSpeech(base:Order, speech:String):Order {

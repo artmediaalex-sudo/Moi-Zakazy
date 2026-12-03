@@ -42,10 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.google.mlkit.vision.text.cyrillic.CyrillicTextRecognizerOptions
+import android.graphics.BitmapFactory
+import com.googlecode.tesseract.android.TessBaseAPI
+import java.io.File
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -393,29 +393,14 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = photoUri
         if (success && uri != null) {
-            runCatching { InputImage.fromFilePath(context, uri) }
-                .onSuccess { image ->
-                    val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                    val cyrillicRecognizer = TextRecognition.getClient(CyrillicTextRecognizerOptions.Builder().build())
-                    latinRecognizer.process(image).addOnSuccessListener { latinResult ->
-                        cyrillicRecognizer.process(image).addOnSuccessListener { cyrillicResult ->
-                            order = parseOcr(order, latinResult.text + "\n" + cyrillicResult.text)
-                            Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
-                        }.addOnFailureListener {
-                            order = parseOcr(order, latinResult.text)
-                            Toast.makeText(context, "Распознана латиница. Проверь поля заказа.", Toast.LENGTH_LONG).show()
-                        }.addOnCompleteListener { cyrillicRecognizer.close(); latinRecognizer.close() }
-                    }.addOnFailureListener {
-                        cyrillicRecognizer.process(image).addOnSuccessListener { result ->
-                            order = parseOcr(order, result.text)
-                            Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
-                        }.addOnFailureListener { Toast.makeText(context, "Не удалось распознать текст на фото.", Toast.LENGTH_LONG).show() }
-                         .addOnCompleteListener { cyrillicRecognizer.close(); latinRecognizer.close() }
-                    }
+            runCyrillicOcr(context, uri) { recognized ->
+                if (recognized.isNotBlank()) {
+                    order = parseOcr(order, recognized)
+                    Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(context, "Не удалось распознать текст. Попробуй сфотографировать ближе и ровнее.", Toast.LENGTH_LONG).show()
                 }
-                .onFailure {
-                    Toast.makeText(context, "Не удалось открыть фотографию.", Toast.LENGTH_LONG).show()
-                }
+            }
         } else if (uri != null) {
             context.contentResolver.delete(uri, null, null)
         }
@@ -567,6 +552,45 @@ private fun spokenNumberToDigits(input: String): String {
     if (tokens.all { words[it] != null && words[it]!! < 10 }) return tokens.joinToString("") { words[it].toString() }
     val value = tokens.sumOf { words[it] ?: 0 }
     return if (value > 0) value.toString() else input.filter { it.isDigit() }.ifBlank { input }
+}
+
+
+private val ocrExecutor = Executors.newSingleThreadExecutor()
+
+private fun runCyrillicOcr(
+    context: android.content.Context,
+    uri: Uri,
+    onResult: (String) -> Unit
+) {
+    ocrExecutor.execute {
+        var tess: TessBaseAPI? = null
+        val recognized = runCatching {
+            val dataRoot = File(context.filesDir, "tesseract")
+            val tessdata = File(dataRoot, "tessdata")
+            if (!tessdata.exists()) tessdata.mkdirs()
+            listOf("rus.traineddata", "ukr.traineddata").forEach { name ->
+                val target = File(tessdata, name)
+                if (!target.exists() || target.length() == 0L) {
+                    context.assets.open("tessdata/$name").use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it)
+            } ?: throw IllegalStateException("Не удалось открыть фото")
+            tess = TessBaseAPI()
+            if (tess?.init(dataRoot.absolutePath, "rus+ukr") != true) {
+                throw IllegalStateException("Не удалось загрузить языковые модели OCR")
+            }
+            tess?.setImage(bitmap)
+            val text = tess?.utf8Text.orEmpty()
+            bitmap.recycle()
+            text
+        }.getOrElse { "" }
+        runCatching { tess?.recycle() }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(recognized) }
+    }
 }
 
 private fun parseOcr(base: Order, text: String): Order {

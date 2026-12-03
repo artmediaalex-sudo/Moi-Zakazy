@@ -49,9 +49,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Red = Color(0xFFD9363E)
-private val Green = Color(0xFF218A58)
-private val Orange = Color(0xFFE89520)
+private val Red = Color(0xFFFF343B)
+private val Green = Color(0xFFB7C5D8)
+private val Orange = Color(0xFFDA7A42)
+private val Carbon = Color(0xFF090D14)
+private val Panel = Color(0xFF151C28)
+private val PanelRaised = Color(0xFF202A39)
+private val Silver = Color(0xFFE5EAF2)
+private val Muted = Color(0xFF9BA8BA)
+private val BrandScheme = darkColorScheme(
+    primary = Red, onPrimary = Color.White,
+    secondary = Silver, onSecondary = Color(0xFF111722),
+    tertiary = Orange, background = Carbon, onBackground = Silver,
+    surface = Panel, onSurface = Silver, surfaceVariant = PanelRaised,
+    onSurfaceVariant = Muted, outline = Color(0xFF536174),
+    error = Red, onError = Color.White
+)
 private fun today() = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date())
 
 data class Order(
@@ -94,12 +107,10 @@ data class Order(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(245,245,245)
-        window.navigationBarColor = android.graphics.Color.rgb(245,245,245)
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContent { MaterialTheme { OrdersApp() } }
+        window.statusBarColor = android.graphics.Color.rgb(9,13,20)
+        window.navigationBarColor = android.graphics.Color.rgb(9,13,20)
+        window.decorView.systemUiVisibility = 0
+        setContent { MaterialTheme(colorScheme = BrandScheme) { OrdersApp() } }
     }
 }
 
@@ -125,21 +136,28 @@ private fun OrdersApp() {
     var pageIndex by remember { mutableIntStateOf(0) }
     var viewer by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var completedDates by remember {
+        mutableStateOf(prefs.getStringSet("completed_dates", emptySet())?.toSet() ?: emptySet())
+    }
+    var showFinishDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
     val dates = orders.map { it.date }.distinct().sortedDescending()
-    val current = orders.filter { it.date == selectedDate }
+    val dateOrders = orders.filter { it.date == selectedDate }.sortedBy { it.id }
+    val current = dateOrders
         .filter { search.isBlank() || listOf(it.city,it.surname,it.firstName,it.phone).any { s -> s.contains(search,true) } }
         .sortedBy { it.id }
 
     Scaffold(
-        containerColor = Color(0xFFF5F5F5),
+        containerColor = Carbon,
         topBar = {
             TopAppBar(
-                title = { Text(if (viewer) "Просмотр заказа" else "МОИ ЗАКАЗЫ", fontWeight=FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Carbon, titleContentColor = Silver, navigationIconContentColor = Silver, actionIconContentColor = Red),
+                title = { Text(if (viewer) "TAD AUTO  /  ЗАКАЗ" else "TAD AUTO", fontWeight=FontWeight.Black, letterSpacing=1.4.sp) },
                 navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Icon(Icons.Default.ArrowBack, null) } },
                 actions = { if (!viewer) IconButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить") } }
             )
         },
-        floatingActionButton = { if (!viewer) FloatingActionButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить заказ") } }
+        floatingActionButton = { if (!viewer) FloatingActionButton(onClick={showEditor=true}, containerColor=Red, contentColor=Color.White) { Icon(Icons.Default.Add, "Добавить заказ") } }
     ) { padding ->
         if (viewer && current.isNotEmpty()) {
             val safeIndex = pageIndex.coerceIn(0, current.lastIndex)
@@ -159,10 +177,10 @@ private fun OrdersApp() {
                     },
                 verticalArrangement=Arrangement.spacedBy(16.dp)
             ) {
-                Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Color.Gray, fontSize=14.sp)
+                Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Muted, fontSize=14.sp, fontWeight=FontWeight.SemiBold)
                 Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=32.sp, fontWeight=FontWeight.Bold)
                 Text("Отделение Новой почты: ${order.branch.ifBlank { "—" }}", fontSize=22.sp)
-                HorizontalDivider()
+                HorizontalDivider(color=Color(0xFF394657))
                 Text(listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
                 Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
                 HorizontalDivider()
@@ -171,7 +189,7 @@ private fun OrdersApp() {
                 PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick={pageIndex=(pageIndex-1).coerceAtLeast(0)}) { Icon(Icons.Default.ArrowBack,null) }
-                    Text("Листай влево / вправо", color=Color.Gray, fontSize=13.sp)
+                    Text("Листай влево / вправо", color=Muted, fontSize=13.sp)
                     IconButton(onClick={pageIndex=(pageIndex+1).coerceAtMost(current.lastIndex)}) { Icon(Icons.Default.ArrowForward,null) }
                 }
             }
@@ -193,9 +211,24 @@ private fun OrdersApp() {
                 }
                 OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth().padding(top=8.dp),
                     leadingIcon={Icon(Icons.Default.Search,null)}, placeholder={Text("Поиск по фамилии, городу, телефону")}, singleLine=true)
-                Row(Modifier.fillMaxWidth().padding(vertical=12.dp), horizontalArrangement=Arrangement.SpaceBetween) {
-                    Text("Заказы: ${current.size}", fontWeight=FontWeight.Bold, fontSize=20.sp)
-                    TextButton(onClick={viewer=true; pageIndex=0}) { Text("Листать") }
+                Row(Modifier.fillMaxWidth().padding(vertical=12.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                    Column {
+                        Text("ЗАКАЗЫ ЗА ДЕНЬ", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold, letterSpacing=1.3.sp)
+                        Text("${current.size} заказов", color=Silver, fontWeight=FontWeight.Black, fontSize=22.sp)
+                    }
+                    TextButton(onClick={viewer=true; pageIndex=0}, enabled=current.isNotEmpty()) { Text("Листать", color=Red) }
+                }
+                if (selectedDate in completedDates) {
+                    OutlinedButton(onClick={showReportDialog=true}, modifier=Modifier.fillMaxWidth(),
+                        border=BorderStroke(1.dp, Red), colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver)) {
+                        Text("ДЕНЬ ЗАВЕРШЁН  •  ПОСМОТРЕТЬ ОТЧЁТ", fontWeight=FontWeight.Bold)
+                    }
+                } else {
+                    Button(onClick={showFinishDialog=true}, modifier=Modifier.fillMaxWidth().padding(bottom=10.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=Red, contentColor=Color.White),
+                        shape=RoundedCornerShape(14.dp), enabled=dateOrders.isNotEmpty()) {
+                        Text("ЗАВЕРШИТЬ ДЕНЬ", fontWeight=FontWeight.Black, letterSpacing=1.sp)
+                    }
                 }
                 if (current.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
@@ -209,7 +242,7 @@ private fun OrdersApp() {
                                 Card(modifier=Modifier.fillMaxWidth().combinedClickable(
                                     onClick={pageIndex=index; viewer=true},
                                     onLongClick={menuExpanded=true}
-                                )) {
+                                ), colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp), elevation=CardDefaults.cardElevation(defaultElevation=5.dp)) {
                                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
                                             Text("Заказ № ${index+1}", fontWeight=FontWeight.Bold)
@@ -235,6 +268,47 @@ private fun OrdersApp() {
                 }
             }
         }
+    }
+    if (showFinishDialog) {
+        val codCount = dateOrders.count { it.isCod }
+        val paidCount = dateOrders.count { it.isPaid }
+        AlertDialog(
+            containerColor = Panel,
+            titleContentColor = Silver,
+            textContentColor = Silver,
+            onDismissRequest = { showFinishDialog = false },
+            title = { Text("ЗАВЕРШИТЬ ДЕНЬ?", fontWeight = FontWeight.Black) },
+            text = { Text("Дата: $selectedDate\\nВсего заказов: ${dateOrders.size}\\nНаложенный платёж: $codCount\\nОплачено: $paidCount\\n\\nЗаказы останутся в журнале. Итог дня сохранится в архиве.") },
+            confirmButton = {
+                Button(onClick = {
+                    completedDates = completedDates + selectedDate
+                    prefs.edit().putStringSet("completed_dates", completedDates).apply()
+                    showFinishDialog = false
+                    showReportDialog = true
+                }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Завершить") }
+            },
+            dismissButton = { TextButton(onClick = { showFinishDialog = false }) { Text("Отмена") } }
+        )
+    }
+    if (showReportDialog) {
+        val codCount = dateOrders.count { it.isCod }
+        val paidCount = dateOrders.count { it.isPaid }
+        AlertDialog(
+            containerColor = Panel,
+            titleContentColor = Silver,
+            textContentColor = Silver,
+            onDismissRequest = { showReportDialog = false },
+            title = { Text("ИТОГИ ЗА $selectedDate", fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("ВСЕГО ЗАКАЗОВ     ${dateOrders.size}", color = Silver, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("НАЛОЖЕННЫЙ ПЛАТЁЖ     $codCount", color = Red, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("ОПЛАЧЕНО     $paidCount", color = Silver, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Отчёт сохранён. Заказы доступны в журнале.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { Button(onClick = { showReportDialog = false }, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("Готово") } }
+        )
     }
     if (showEditor) {
         OrderEditor(
@@ -268,9 +342,9 @@ private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
 @Composable
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
     val shape = RoundedCornerShape(14.dp)
-    OutlinedButton(onClick=onClick, modifier=modifier.heightIn(min=52.dp).shadow(if(active) 4.dp else 2.dp, shape),
-        border=BorderStroke(if(active) 2.5.dp else 1.2.dp, if(active) color else Color(0xFFB8B8B8)),
-        colors=ButtonDefaults.outlinedButtonColors(containerColor=Color.Transparent, contentColor=if(active) color else Color.DarkGray),
+    OutlinedButton(onClick=onClick, modifier=modifier.heightIn(min=52.dp).shadow(if(active) 5.dp else 2.dp, shape),
+        border=BorderStroke(if(active) 2.2.dp else 1.dp, if(active) color else Color(0xFF536174)),
+        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active) color.copy(alpha=0.10f) else PanelRaised, contentColor=if(active) color else Silver),
         contentPadding=PaddingValues(horizontal=12.dp, vertical=10.dp), shape=shape
     ) { Text(label, fontSize=14.sp, fontWeight=if(active) FontWeight.Bold else FontWeight.Medium) }
 }
@@ -313,7 +387,10 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
         }
     }
     AlertDialog(
-        onDismissRequest=onDismiss, title={Text("Новый заказ", fontWeight=FontWeight.Bold)},
+        containerColor = Panel,
+        titleContentColor = Silver,
+        textContentColor = Silver,
+        onDismissRequest=onDismiss, title={Text("НОВЫЙ ЗАКАЗ", fontWeight=FontWeight.Black, letterSpacing=1.sp)},
         text={
             Column(Modifier.heightIn(max=590.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(7.dp)) {
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)

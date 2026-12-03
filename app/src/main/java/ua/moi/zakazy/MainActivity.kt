@@ -479,24 +479,17 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        onClick = { speechLanguage = if (speechLanguage == "ru-RU") "uk-UA" else "ru-RU" },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Text(if (speechLanguage == "ru-RU") "RU" else "UK", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
                     Button(
                         onClick = { startGuided?.invoke(0) },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Default.Mic, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Старт", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.Mic, null, Modifier.size(19.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("СТАРТ", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = {
@@ -510,10 +503,10 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                             runCatching { speechLauncher.launch(intent) }
                                 .onFailure { Toast.makeText(context, "Не удалось запустить распознавание речи.", Toast.LENGTH_LONG).show() }
                         },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Text("Текст", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("ТЕКСТ", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.cyrillic.CyrillicTextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -223,16 +224,9 @@ private fun OrdersApp() {
                     TextButton(onClick={viewer=true; pageIndex=0}, enabled=current.isNotEmpty()) { Text("Листать", color=Red) }
                 }
                 if (selectedDate in completedDates) {
-                    OutlinedButton(onClick={showReportDialog=true}, modifier=Modifier.fillMaxWidth(),
-                        border=BorderStroke(1.dp, Red), colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver)) {
-                        Text("ДЕНЬ ЗАВЕРШЁН  •  ПОСМОТРЕТЬ ОТЧЁТ", fontWeight=FontWeight.Bold)
-                    }
+                    GlossyActionButton("ДЕНЬ ЗАВЕРШЁН  •  ПОСМОТРЕТЬ ОТЧЁТ", Green, Modifier.fillMaxWidth()) { showReportDialog=true }
                 } else {
-                    Button(onClick={showFinishDialog=true}, modifier=Modifier.fillMaxWidth().padding(bottom=10.dp),
-                        colors=ButtonDefaults.buttonColors(containerColor=Red, contentColor=Color.White),
-                        shape=RoundedCornerShape(14.dp), enabled=dateOrders.isNotEmpty()) {
-                        Text("ЗАВЕРШИТЬ ДЕНЬ", fontWeight=FontWeight.Black, letterSpacing=1.sp)
-                    }
+                    GlossyActionButton("ЗАВЕРШИТЬ ДЕНЬ", Red, Modifier.fillMaxWidth().padding(bottom=10.dp), enabled=dateOrders.isNotEmpty()) { showFinishDialog=true }
                 }
                 if (current.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
@@ -317,6 +311,7 @@ private fun OrdersApp() {
     if (showEditor) {
         OrderEditor(
             initial=Order(date=selectedDate),
+            knownOrders=orders,
             onDismiss={showEditor=false},
             onSave={order -> persist(orders + order); selectedDate=order.date; showEditor=false}
         )
@@ -324,10 +319,25 @@ private fun OrdersApp() {
     editingOrder?.let { existing ->
         OrderEditor(
             initial=existing,
+            knownOrders=orders,
             isEditing=true,
             onDismiss={editingOrder=null},
             onSave={updated -> persist(orders.map { if(it.id==existing.id) updated.copy(id=existing.id) else it }); editingOrder=null}
         )
+    }
+}
+
+@Composable
+private fun GlossyActionButton(label: String, color: Color, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier=modifier.heightIn(min=52.dp).shadow(6.dp, shape)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha=0.98f), color.copy(alpha=0.72f), color.copy(alpha=0.48f))), shape)
+        .border(1.dp, Color.White.copy(alpha=0.38f), shape)
+        .combinedClickable(enabled=enabled, onClick=onClick), contentAlignment=Alignment.Center) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+            Spacer(Modifier.fillMaxWidth(0.45f).height(2.dp).background(Color.White.copy(alpha=0.45f), RoundedCornerShape(50)))
+            Text(label, modifier=Modifier.padding(horizontal=12.dp, vertical=9.dp), color=Color.White, fontWeight=FontWeight.Black, letterSpacing=0.6.sp)
+        }
     }
 }
 
@@ -354,15 +364,22 @@ private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
 @Composable
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
     val shape = RoundedCornerShape(14.dp)
-    OutlinedButton(onClick=onClick, modifier=modifier.heightIn(min=52.dp).shadow(if(active) 5.dp else 2.dp, shape),
-        border=BorderStroke(if(active) 2.2.dp else 1.dp, if(active) color else Color(0xFF536174)),
-        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(active) color.copy(alpha=0.10f) else PanelRaised, contentColor=if(active) color else Silver),
-        contentPadding=PaddingValues(horizontal=12.dp, vertical=10.dp), shape=shape
-    ) { Text(label, fontSize=14.sp, fontWeight=if(active) FontWeight.Bold else FontWeight.Medium) }
+    val face = if (active) color else PanelRaised
+    val highlight = if (active) Color.White.copy(alpha=0.30f) else Color.White.copy(alpha=0.13f)
+    Box(modifier=modifier.heightIn(min=52.dp).shadow(if(active) 7.dp else 4.dp, shape)
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(face.copy(alpha=if(active) 0.98f else 1f), face.copy(alpha=0.72f), Panel)), shape)
+        .border(BorderStroke(if(active) 1.6.dp else 1.dp, if(active) color else Color(0xFF64748B)), shape)
+        .combinedClickable(onClick=onClick), contentAlignment=Alignment.Center) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
+            Spacer(Modifier.fillMaxWidth(0.55f).height(2.dp).background(highlight, RoundedCornerShape(50)))
+            Text(label, modifier=Modifier.padding(horizontal=12.dp, vertical=9.dp), fontSize=14.sp,
+                fontWeight=if(active) FontWeight.Bold else FontWeight.Medium, color=if(active) Color.White else Silver)
+        }
+    }
 }
 
 @Composable
-private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()->Unit, onSave:(Order)->Unit) {
+private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boolean = false, onDismiss:()->Unit, onSave:(Order)->Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var order by remember { mutableStateOf(initial) }
     var voiceRaw by remember { mutableStateOf(initial.raw) }
@@ -378,16 +395,23 @@ private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()
         if (success && uri != null) {
             runCatching { InputImage.fromFilePath(context, uri) }
                 .onSuccess { image ->
-                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                    recognizer.process(image)
-                        .addOnSuccessListener { result ->
+                    val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    val cyrillicRecognizer = TextRecognition.getClient(CyrillicTextRecognizerOptions.Builder().build())
+                    latinRecognizer.process(image).addOnSuccessListener { latinResult ->
+                        cyrillicRecognizer.process(image).addOnSuccessListener { cyrillicResult ->
+                            order = parseOcr(order, latinResult.text + "\n" + cyrillicResult.text)
+                            Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
+                        }.addOnFailureListener {
+                            order = parseOcr(order, latinResult.text)
+                            Toast.makeText(context, "Распознана латиница. Проверь поля заказа.", Toast.LENGTH_LONG).show()
+                        }.addOnCompleteListener { cyrillicRecognizer.close(); latinRecognizer.close() }
+                    }.addOnFailureListener {
+                        cyrillicRecognizer.process(image).addOnSuccessListener { result ->
                             order = parseOcr(order, result.text)
                             Toast.makeText(context, "Текст распознан. Проверь заполненные поля.", Toast.LENGTH_LONG).show()
-                        }
-                        .addOnFailureListener {
-                            Toast.makeText(context, "Не удалось распознать текст на фото.", Toast.LENGTH_LONG).show()
-                        }
-                        .addOnCompleteListener { recognizer.close() }
+                        }.addOnFailureListener { Toast.makeText(context, "Не удалось распознать текст на фото.", Toast.LENGTH_LONG).show() }
+                         .addOnCompleteListener { cyrillicRecognizer.close(); latinRecognizer.close() }
+                    }
                 }
                 .onFailure {
                     Toast.makeText(context, "Не удалось открыть фотографию.", Toast.LENGTH_LONG).show()
@@ -401,7 +425,7 @@ private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()
         if (!spoken.isNullOrBlank()) {
             if (guidedStep >= 0) {
                 order = when (guidedStep) {
-                    0 -> order.copy(city=spoken, region="")
+                    0 -> order.copy(city=capitalizePlace(spoken), region="")
                     1 -> order.copy(branch=spokenNumberToDigits(spoken))
                     2 -> { val parts = spoken.split(" ", limit=2); order.copy(surname=parts[0], firstName=parts.getOrNull(1).orEmpty(), middleName="") }
                     3 -> order.copy(phone=spoken.filter { it.isDigit() || it == '+' })
@@ -467,7 +491,7 @@ private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()
                 OutlinedTextField(cityRegion,{ value ->
                     val match = Regex("""^(.+?)\s*\((.+?)\)\s*$""").matchEntire(value.trim())
                     order = if (match != null) order.copy(city=match.groupValues[1].trim(), region=match.groupValues[2].trim())
-                    else order.copy(city=value.trim(), region="")
+                    else order.copy(city=capitalizePlace(value), region="")
                 },label={Text("Город (область)")},placeholder={Text("Харьков (Харьковская область)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 val recipient = listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ")
@@ -476,6 +500,28 @@ private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()
                     order=order.copy(surname=parts.firstOrNull().orEmpty(),firstName=parts.getOrNull(1).orEmpty(),middleName="")
                 },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
+                val customerQuery = if (order.phone.filter { it.isDigit() }.length >= 3) order.phone.filter { it.isDigit() }.takeLast(10) else recipient.trim()
+                val customerMatches = if (customerQuery.length >= 3) knownOrders.filter { customer ->
+                    customer.id != initial.id && (
+                        (order.phone.filter { it.isDigit() }.length >= 3 && customer.phone.filter { it.isDigit() }.contains(customerQuery)) ||
+                        (recipient.trim().length >= 3 && (customer.surname + " " + customer.firstName).contains(customerQuery, true))
+                    )
+                }.distinctBy { it.phone.ifBlank { it.surname + it.firstName } }.take(3) else emptyList()
+                if (customerMatches.isNotEmpty()) {
+                    Text("ПОХОЖИЕ ПОСТОЯННЫЕ КЛИЕНТЫ", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold)
+                    customerMatches.forEach { customer ->
+                        OutlinedButton(onClick={
+                            order = order.copy(city=customer.city, region=customer.region, branch=customer.branch,
+                                surname=customer.surname, firstName=customer.firstName, middleName=customer.middleName,
+                                phone=customer.phone, deliveryCost=customer.deliveryCost)
+                        }, modifier=Modifier.fillMaxWidth(), contentPadding=PaddingValues(horizontal=10.dp, vertical=7.dp)) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(listOf(customer.surname, customer.firstName).filter { it.isNotBlank() }.joinToString(" "), fontWeight=FontWeight.Bold)
+                                Text(listOf(customer.phone, customer.city, customer.branch).filter { it.isNotBlank() }.joinToString(" • "), color=Muted, fontSize=11.sp)
+                            }
+                        }
+                    }
+                }
                 Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
                 PaymentButtons(order) { order=it }
                 Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
@@ -490,6 +536,14 @@ private fun OrderEditor(initial: Order, isEditing: Boolean = false, onDismiss:()
 private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,onValue:(String)->Unit) {
     OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
+}
+
+private fun capitalizePlace(input: String): String {
+    val cleaned = input.trim().replace(Regex("""\\s+"""), " ")
+    if (cleaned.isBlank()) return cleaned
+    return cleaned.lowercase(Locale.forLanguageTag("ru")).replaceFirstChar { ch ->
+        if (ch.isLowerCase()) ch.titlecase(Locale.forLanguageTag("ru")) else ch.toString()
+    }
 }
 
 private fun spokenNumberToDigits(input: String): String {
@@ -531,7 +585,7 @@ private fun parseOcr(base: Order, text: String): Order {
     val phone = Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(text)?.value?.replace(Regex("""[^\d+]"""), "") ?: base.phone
     val amount = Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.replace(",", ".") ?: base.amount
     val delivery = Regex("""(?:доставк[аи]|пересылк[аи])\s*[:\-]?\s*(\d+(?:[.,]\d{1,2})?)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.replace(",", ".") ?: base.deliveryCost
-    val city = valueAfter(listOf("Місто", "Город", "Населений пункт"), base.city)
+    val city = capitalizePlace(valueAfter(listOf("Місто", "Город", "Населений пункт"), base.city))
     val region = valueAfter(listOf("Область", "Обл."), base.region)
     val surname = valueAfter(listOf("Прізвище", "Фамилия"), base.surname)
     val firstName = valueAfter(listOf("Ім'я", "Имя"), base.firstName)
@@ -559,7 +613,7 @@ private fun parseSpeech(base:Order, speech:String):Order {
         .find(speech)?.groupValues?.get(1)?.replace(",",".") ?: base.amount
     val cod=t.contains("налож") || t.contains("післяплат")
     val paid=t.contains("оплачен") || t.contains("оплачено") || t.contains("предоплат")
-    return base.copy(city=city,region=region,surname=surname,firstName=firstName,middleName="",
+    return base.copy(city=capitalizePlace(city),region=region,surname=surname,firstName=firstName,middleName="",
         phone=phone,branch=branch,amount=amount,
         isCod=if(cod)true else if(paid)false else base.isCod,
         isPaid=if(paid)true else if(cod)false else base.isPaid,raw=base.raw)

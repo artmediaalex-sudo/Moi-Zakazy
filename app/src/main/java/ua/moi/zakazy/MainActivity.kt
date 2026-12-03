@@ -7,6 +7,9 @@ import android.provider.MediaStore
 import android.widget.Toast
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -355,6 +358,11 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
     var order by remember { mutableStateOf(initial) }
     var voiceRaw by remember { mutableStateOf(initial.raw) }
     var speechLanguage by remember { mutableStateOf("ru-RU") }
+    var guidedStep by remember { mutableIntStateOf(-1) }
+    var startGuided by remember { mutableStateOf<((Int) -> Unit)?>(null) }
+    val tts = remember { TextToSpeech(context) { _ -> } }
+    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    val voiceHandler = remember { Handler(Looper.getMainLooper()) }
     var photoUri by remember { mutableStateOf<Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = photoUri
@@ -380,11 +388,39 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
         }
     }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
         if (!spoken.isNullOrBlank()) {
-            voiceRaw = listOf(voiceRaw,spoken).filter{it.isNotBlank()}.joinToString(". ")
-            order = parseSpeech(order.copy(raw=voiceRaw), spoken)
+            if (guidedStep >= 0) {
+                order = when (guidedStep) {
+                    0 -> order.copy(city=spoken, region="")
+                    1 -> order.copy(branch=spoken.filter { it.isDigit() }.ifBlank { spoken })
+                    2 -> { val parts = spoken.split(" ", limit=2); order.copy(surname=parts[0], firstName=parts.getOrNull(1).orEmpty(), middleName="") }
+                    3 -> order.copy(phone=spoken.filter { it.isDigit() || it == '+' })
+                    4 -> order.copy(amount=spoken.filter { it.isDigit() || it == ',' || it == '.' }.replace(',', '.'))
+                    else -> order
+                }
+                val next = guidedStep + 1
+                if (next < 5) startGuided?.invoke(next) else { guidedStep = -1; Toast.makeText(context, "Данные заполнены. Выбери статус оплаты и сохрани заказ.", Toast.LENGTH_LONG).show() }
+            } else {
+                voiceRaw = listOf(voiceRaw, spoken).filter { it.isNotBlank() }.joinToString(". ")
+                order = parseSpeech(order.copy(raw=voiceRaw), spoken)
+            }
+        } else if (guidedStep >= 0) { guidedStep = -1; Toast.makeText(context, "Не удалось распознать ответ. Повтори диктовку.", Toast.LENGTH_LONG).show() }
+    }
+    startGuided = { step ->
+        guidedStep = step
+        val ru = listOf("Скажи город", "Скажи номер отделения Новой Почты", "Скажи фамилию и имя", "Скажи телефон", "Скажи сумму заказа в гривнах")
+        val uk = listOf("Назви місто", "Назви номер відділення Нової пошти", "Назви прізвище та ім'я", "Назви телефон", "Назви суму замовлення у гривнях")
+        val prompt = (if (speechLanguage == "ru-RU") ru else uk)[step]
+        tts.language = Locale.forLanguageTag(speechLanguage)
+        tts.speak(prompt, TextToSpeech.QUEUE_FLUSH, null, "order_step")
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
+        voiceHandler.postDelayed({ runCatching { speechLauncher.launch(intent) } }, 2600L)
     }
     AlertDialog(
         containerColor = Panel,
@@ -396,7 +432,8 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp),verticalAlignment=Alignment.CenterVertically) {
                     OutlinedButton(onClick={speechLanguage=if(speechLanguage=="ru-RU")"uk-UA" else "ru-RU"},modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text(if(speechLanguage=="ru-RU")"RU" else "UK",fontSize=12.sp) }
-                    Button(onClick={
+                    Button(onClick={ startGuided?.invoke(0) },modifier=Modifier.weight(1.15f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Icon(Icons.Default.Mic,null,Modifier.size(17.dp)); Text("Старт",fontSize=11.sp) }
+                    OutlinedButton(onClick={
                         val i=Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             putExtra(RecognizerIntent.EXTRA_PROMPT,"Продиктуйте данные заказа")
@@ -405,7 +442,7 @@ private fun OrderEditor(initial: Order, onDismiss:()->Unit, onSave:(Order)->Unit
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,3)
                         }
                         runCatching { speechLauncher.launch(i) }
-                    },modifier=Modifier.weight(1.15f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Icon(Icons.Default.Mic,null,Modifier.size(17.dp)); Text("Голос",fontSize=11.sp) }
+                    },modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=4.dp)) { Text("Текст",fontSize=11.sp) }
                     OutlinedButton(onClick={
                         val values=ContentValues().apply {
                             put(MediaStore.Images.Media.DISPLAY_NAME, "TAD_AUTO_photo.jpg")

@@ -463,6 +463,8 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
     var speechLanguage by remember { mutableStateOf("ru-RU") }
     var guidedStep by remember { mutableIntStateOf(-1) }
     var awaitingProductVoice by remember { mutableStateOf(false) }
+    var editingProductIndex by remember { mutableIntStateOf(-1) }
+    var productDraft by remember { mutableStateOf("") }
     var startGuided by remember { mutableStateOf<((Int) -> Unit)?>(null) }
     var startProductVoice by remember { mutableStateOf<(() -> Unit)?>(null) }
     val tts = remember { TextToSpeech(context) { _ -> } }
@@ -640,9 +642,28 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     }
                 }
                 order.products.forEachIndexed { index, product ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
-                        Text("${index + 1}. $product", modifier=Modifier.weight(1f), color=Silver, fontSize=13.sp)
-                        IconButton(onClick={ order=order.copy(products=order.products.filterIndexed { i, _ -> i != index }) }, modifier=Modifier.size(32.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            "${index + 1}. $product",
+                            modifier = Modifier.weight(1f),
+                            color = Silver,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp
+                        )
+                        IconButton(
+                            onClick = { productDraft = product; editingProductIndex = index },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription="Редактировать товар", tint=Muted, modifier=Modifier.size(17.dp))
+                        }
+                        IconButton(
+                            onClick = { order = order.copy(products = order.products.filterIndexed { i, _ -> i != index }) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
                             Icon(Icons.Default.Delete, contentDescription="Удалить позицию", tint=Red, modifier=Modifier.size(18.dp))
                         }
                     }
@@ -653,6 +674,36 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
         confirmButton={Button(onClick={onSave(order)}){Text(if(isEditing) "Сохранить изменения" else "Сохранить заказ")}},
         dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}}
     )
+    if (editingProductIndex >= 0) {
+        AlertDialog(
+            containerColor = Panel,
+            titleContentColor = Silver,
+            textContentColor = Silver,
+            onDismissRequest = { editingProductIndex = -1 },
+            title = { Text("РЕДАКТИРОВАТЬ ТОВАР", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = productDraft,
+                    onValueChange = { productDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Название товара") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val index = editingProductIndex
+                    if (index in order.products.indices && productDraft.isNotBlank()) {
+                        order = order.copy(products = order.products.toMutableList().also { it[index] = productDraft.trim() })
+                    }
+                    editingProductIndex = -1
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingProductIndex = -1 }) { Text("Отмена") }
+            }
+        )
+    }
 }
 
 @Composable

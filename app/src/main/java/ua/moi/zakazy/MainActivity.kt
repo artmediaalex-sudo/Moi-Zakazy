@@ -159,6 +159,18 @@ private fun OrdersApp() {
     val flipScope = rememberCoroutineScope()
     var flipForward by remember { mutableStateOf(true) }
     var isFlipping by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    var completedDates by remember {
+        mutableStateOf(prefs.getStringSet("completed_dates", emptySet())?.toSet() ?: emptySet())
+    }
+    var showFinishDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+    val dates = orders.map { it.date }.distinct().sortedDescending()
+    val dateOrders = orders.filter { it.date == selectedDate }.sortedBy { it.id }
+    val current = dateOrders
+        .filter { search.isBlank() || listOf(it.city,it.surname,it.firstName,it.phone).any { s -> s.contains(search,true) } }
+        .sortedBy { it.id }
+
     fun flipTo(nextIndex: Int) {
         if (isFlipping || nextIndex !in current.indices || nextIndex == pageIndex) return
         flipForward = nextIndex > pageIndex
@@ -172,17 +184,6 @@ private fun OrdersApp() {
             isFlipping = false
         }
     }
-    var search by remember { mutableStateOf("") }
-    var completedDates by remember {
-        mutableStateOf(prefs.getStringSet("completed_dates", emptySet())?.toSet() ?: emptySet())
-    }
-    var showFinishDialog by remember { mutableStateOf(false) }
-    var showReportDialog by remember { mutableStateOf(false) }
-    val dates = orders.map { it.date }.distinct().sortedDescending()
-    val dateOrders = orders.filter { it.date == selectedDate }.sortedBy { it.id }
-    val current = dateOrders
-        .filter { search.isBlank() || listOf(it.city,it.surname,it.firstName,it.phone).any { s -> s.contains(search,true) } }
-        .sortedBy { it.id }
 
     Scaffold(
         containerColor = Carbon,

@@ -101,7 +101,8 @@ data class Order(
     val raw: String = "",
     val isCod: Boolean = false,
     val isPaid: Boolean = false,
-    val myDelivery: Boolean = false
+    val myDelivery: Boolean = false,
+    val products: List<String> = emptyList()
 ) {
     fun toJson() = JSONObject().apply {
         put("id", id); put("date", date); put("city", city); put("region", region)
@@ -109,6 +110,7 @@ data class Order(
         put("middleName", middleName); put("phone", phone); put("amount", amount)
         put("deliveryCost", deliveryCost); put("raw", raw); put("isCod", isCod)
         put("isPaid", isPaid); put("myDelivery", myDelivery)
+        put("products", JSONArray(products))
     }
     companion object {
         fun fromJson(o: JSONObject) = Order(
@@ -118,7 +120,8 @@ data class Order(
             middleName=o.optString("middleName"), phone=o.optString("phone"),
             amount=o.optString("amount"), deliveryCost=o.optString("deliveryCost"),
             raw=o.optString("raw"), isCod=o.optBoolean("isCod"),
-            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery")
+            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery"),
+            products=(0 until (o.optJSONArray("products")?.length() ?: 0)).map { o.optJSONArray("products")!!.optString(it) }
         )
     }
 }
@@ -242,8 +245,14 @@ private fun OrdersApp() {
                 HorizontalDivider()
                 if (order.amount.isNotBlank()) Text("Сумма заказа: ${order.amount} грн", fontSize=24.sp)
                 OutlinedButton(onClick={editingOrder=order}, modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp, Red), colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver)) { Text("РЕДАКТИРОВАТЬ ЗАКАЗ", fontWeight=FontWeight.Bold) }
-                Spacer(Modifier.weight(1f))
-                PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
+                if (order.products.isNotEmpty()) {
+                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold)
+                        order.products.forEachIndexed { i, product -> Text("${i + 1}. $product", color=Silver, fontSize=12.sp, lineHeight=15.sp) }
+                    }
+                }
+                TextButton(onClick={editingOrder=order}, contentPadding=PaddingValues(horizontal=6.dp, vertical=0.dp), modifier=Modifier.align(Alignment.End).heightIn(min=28.dp)) { Text("Редактировать заказ", fontWeight=FontWeight.Bold) }
+                PaymentButtons(order, compact=true) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick={ flipTo((pageIndex-1).coerceAtLeast(0)) }, enabled=!isFlipping && pageIndex>0) { Icon(Icons.Default.ArrowBack,null) }
                     Text("Листай влево / вправо", color=Muted, fontSize=13.sp)
@@ -293,13 +302,8 @@ private fun OrdersApp() {
                                     onClick={pageIndex=index; viewer=true},
                                     onLongClick={menuExpanded=true}
                                 ), colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp), elevation=CardDefaults.cardElevation(defaultElevation=5.dp)) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-                                            Text("Заказ № ${index+1}", fontWeight=FontWeight.Bold)
-                                            Text(if(order.amount.isNotBlank()) order.amount + " грн" else if(order.isPaid) "Оплачено" else if(order.isCod) "Наложенный платёж" else "Статус не выбран", fontWeight=FontWeight.Bold)
-                                        }
-                                        Text(listOf(order.city + if(order.region.isNotBlank()) " (" + order.region + ")" else "",order.branch,order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" • "))
-                                        PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
+                                    Box(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=13.dp)) {
+                                        Text("Заказ ${index+1}", color=Silver, fontWeight=FontWeight.Bold, fontSize=17.sp)
                                     }
                                 }
                                 DropdownMenu(expanded=menuExpanded, onDismissRequest={menuExpanded=false}) {
@@ -396,38 +400,48 @@ private fun GlossyActionButton(label: String, color: Color, modifier: Modifier =
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PaymentButtons(order: Order, onChange: (Order)->Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(9.dp), verticalAlignment=Alignment.CenterVertically) {
-            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f)) {
+private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Order)->Unit) {
+    if (compact) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f), compact=true) {
                 onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
             }
-            if (order.isCod && order.amount.isNotBlank()) {
-                Text(order.amount + " грн", color=Red, fontWeight=FontWeight.Bold, fontSize=16.sp)
+            PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f), compact=true) {
+                onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
+            }
+            PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f), compact=true) {
+                onChange(order.copy(myDelivery=!order.myDelivery))
             }
         }
-        PaymentButton("Оплачено", order.isPaid, Green, Modifier.fillMaxWidth()) {
-            onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
-        }
-        PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.fillMaxWidth()) {
-            onChange(order.copy(myDelivery=!order.myDelivery))
+        if (order.isCod && order.amount.isNotBlank()) Text("Наложенный платёж: ${order.amount} грн", color=Red, fontWeight=FontWeight.Bold, fontSize=12.sp)
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.fillMaxWidth()) {
+                onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
+            }
+            PaymentButton("Оплачено", order.isPaid, Green, Modifier.fillMaxWidth()) {
+                onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
+            }
+            PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.fillMaxWidth()) {
+                onChange(order.copy(myDelivery=!order.myDelivery))
+            }
         }
     }
 }
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, onClick:()->Unit) {
+private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, onClick:()->Unit) {
     val shape = RoundedCornerShape(14.dp)
     val face = if (active) color else PanelRaised
     val highlight = if (active) Color.White.copy(alpha=0.30f) else Color.White.copy(alpha=0.13f)
-    Box(modifier=modifier.heightIn(min=52.dp).shadow(if(active) 7.dp else 4.dp, shape)
+    Box(modifier=modifier.heightIn(min=if(compact) 38.dp else 52.dp).shadow(if(active) 7.dp else 4.dp, shape)
         .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(face.copy(alpha=if(active) 0.98f else 1f), face.copy(alpha=0.72f), Panel)), shape)
         .border(BorderStroke(if(active) 1.6.dp else 1.dp, if(active) color else Color(0xFF64748B)), shape)
         .combinedClickable(onClick=onClick), contentAlignment=Alignment.Center) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
             Spacer(Modifier.fillMaxWidth(0.55f).height(2.dp).background(highlight, RoundedCornerShape(50)))
-            Text(label, modifier=Modifier.padding(horizontal=12.dp, vertical=9.dp), fontSize=14.sp,
+            Text(label, modifier=Modifier.padding(horizontal=if(compact) 3.dp else 12.dp, vertical=if(compact) 4.dp else 9.dp), fontSize=14.sp,
                 fontWeight=if(active) FontWeight.Bold else FontWeight.Medium, color=if(active) Color.White else Silver)
         }
     }

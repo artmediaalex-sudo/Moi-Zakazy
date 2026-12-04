@@ -72,17 +72,19 @@ import kotlinx.coroutines.launch
 private val Red = Color(0xFFFF343B)
 private val Green = Color(0xFF25C46A)
 private val Orange = Color(0xFFDA7A42)
-private val Carbon = Color(0xFF090D14)
-private val Panel = Color(0xFF151C28)
-private val PanelRaised = Color(0xFF202A39)
-private val Silver = Color(0xFFE5EAF2)
-private val Muted = Color(0xFF9BA8BA)
+private val NeonBlue = Color(0xFF39BDF8)
+private val DeepBlue = Color(0xFF075B91)
+private val Carbon = Color(0xFF070B12)
+private val Panel = Color(0xFF101A29)
+private val PanelRaised = Color(0xFF1A2A3D)
+private val Silver = Color(0xFFEAF5FF)
+private val Muted = Color(0xFF8FA8BF)
 private val BrandScheme = darkColorScheme(
-    primary = Red, onPrimary = Color.White,
-    secondary = Silver, onSecondary = Color(0xFF111722),
+    primary = NeonBlue, onPrimary = Color(0xFF04111C),
+    secondary = NeonBlue, onSecondary = Color(0xFF061522),
     tertiary = Orange, background = Carbon, onBackground = Silver,
     surface = Panel, onSurface = Silver, surfaceVariant = PanelRaised,
-    onSurfaceVariant = Muted, outline = Color(0xFF536174),
+    onSurfaceVariant = Muted, outline = Color(0xFF367CA5),
     error = Red, onError = Color.White
 )
 private fun today() = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date())
@@ -130,8 +132,8 @@ data class Order(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(9,13,20)
-        window.navigationBarColor = android.graphics.Color.rgb(9,13,20)
+        window.statusBarColor = android.graphics.Color.rgb(7,11,18)
+        window.navigationBarColor = android.graphics.Color.rgb(7,11,18)
         window.decorView.systemUiVisibility = 0
         setContent { MaterialTheme(colorScheme = BrandScheme) { OrdersApp() } }
     }
@@ -212,7 +214,7 @@ private fun OrdersApp() {
                 actions = { if (!viewer) IconButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить") } }
             )
         },
-        floatingActionButton = { if (!viewer) FloatingActionButton(onClick={showEditor=true}, containerColor=Red, contentColor=Color.White) { Icon(Icons.Default.Add, "Добавить заказ") } }
+        floatingActionButton = { if (!viewer) FloatingActionButton(onClick={showEditor=true}, containerColor=NeonBlue, contentColor=Color(0xFF04111C), elevation=FloatingActionButtonDefaults.elevation(defaultElevation=10.dp, pressedElevation=16.dp)) { Icon(Icons.Default.Add, "Добавить заказ") } }
     ) { padding ->
         if (viewer && current.isNotEmpty()) {
             val safeIndex = pageIndex.coerceIn(0, current.lastIndex)
@@ -287,7 +289,7 @@ private fun OrdersApp() {
                 if (selectedDate in completedDates) {
                     GlossyActionButton("ДЕНЬ ЗАВЕРШЁН  •  ПОСМОТРЕТЬ ОТЧЁТ", Green, Modifier.fillMaxWidth()) { showReportDialog=true }
                 } else {
-                    GlossyActionButton("ЗАВЕРШИТЬ ДЕНЬ", Red, Modifier.fillMaxWidth().padding(bottom=10.dp), enabled=dateOrders.isNotEmpty()) { showFinishDialog=true }
+                    GlossyActionButton("ЗАВЕРШИТЬ ДЕНЬ", NeonBlue, Modifier.fillMaxWidth().padding(bottom=10.dp), enabled=dateOrders.isNotEmpty()) { showFinishDialog=true }
                 }
                 if (current.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
@@ -298,12 +300,19 @@ private fun OrdersApp() {
                         itemsIndexed(current, key={_,it->it.id}) { index, order ->
                             var menuExpanded by remember(order.id) { mutableStateOf(false) }
                             Box {
-                                Card(modifier=Modifier.fillMaxWidth().combinedClickable(
+                                Card(modifier=Modifier.fillMaxWidth().border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF55C9FF).copy(alpha=0.75f), Color(0xFF214E70), Color(0xFF13263A))), RoundedCornerShape(18.dp)).combinedClickable(
                                     onClick={pageIndex=index; viewer=true},
                                     onLongClick={menuExpanded=true}
-                                ), colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp), elevation=CardDefaults.cardElevation(defaultElevation=5.dp)) {
-                                    Box(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=13.dp)) {
-                                        Text("Заказ ${index+1}", color=Silver, fontWeight=FontWeight.Bold, fontSize=17.sp)
+                                ), colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp), elevation=CardDefaults.cardElevation(defaultElevation=9.dp)) {
+                                    Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF1B2C40), Color(0xFF101A29), Color(0xFF14263A)))).padding(horizontal=16.dp, vertical=14.dp), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                                        Box(Modifier.size(42.dp).shadow(7.dp, RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF70D8FF), Color(0xFF0879B8), Color(0xFF06436D))), RoundedCornerShape(12.dp)).border(1.dp, Color(0xFFB7EEFF).copy(alpha=0.8f), RoundedCornerShape(12.dp)), contentAlignment=Alignment.Center) {
+                                            Text("${index+1}", color=Color.White, fontWeight=FontWeight.Black, fontSize=19.sp)
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text("ЗАКАЗ ${index+1}", color=Silver, fontWeight=FontWeight.Black, fontSize=16.sp, letterSpacing=1.1.sp)
+                                            Text("ОТКРЫТЬ КАРТОЧКУ", color=Muted, fontWeight=FontWeight.Medium, fontSize=9.sp, letterSpacing=1.2.sp)
+                                        }
+                                        Icon(Icons.Default.ArrowForward, contentDescription=null, tint=NeonBlue, modifier=Modifier.size(21.dp))
                                     }
                                 }
                                 DropdownMenu(expanded=menuExpanded, onDismissRequest={menuExpanded=false}) {
@@ -380,6 +389,28 @@ private fun OrdersApp() {
             onDismiss={editingOrder=null},
             onSave={updated -> persist(orders.map { if(it.id==existing.id) updated.copy(id=existing.id) else it }); editingOrder=null}
         )
+    }
+}
+
+@Composable
+private fun PremiumMicButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        modifier = modifier.height(58.dp)
+            .shadow(12.dp, shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF8BE4FF), Color(0xFF168BC8), Color(0xFF063C67))
+                ), shape
+            )
+            .border(1.4.dp, Color(0xFFC6F3FF), shape)
+            .combinedClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+            Text("ГОЛОСОВОЙ ВВОД", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+        }
     }
 }
 
@@ -561,15 +592,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = { startGuided?.invoke(0) },
-                        modifier = Modifier.weight(1f).height(54.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
-                    ) {
-                        Icon(Icons.Default.Mic, null, Modifier.size(19.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text("СТАРТ", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
+                    PremiumMicButton(modifier = Modifier.weight(1f)) { startGuided?.invoke(0) }
                     OutlinedButton(
                         onClick = {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {

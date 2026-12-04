@@ -300,21 +300,13 @@ private fun OrdersApp() {
                         itemsIndexed(current, key={_,it->it.id}) { index, order ->
                             var menuExpanded by remember(order.id) { mutableStateOf(false) }
                             Box {
-                                Card(modifier=Modifier.fillMaxWidth().border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF55C9FF).copy(alpha=0.75f), Color(0xFF214E70), Color(0xFF13263A))), RoundedCornerShape(18.dp)).combinedClickable(
-                                    onClick={pageIndex=index; viewer=true},
-                                    onLongClick={menuExpanded=true}
-                                ), colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp), elevation=CardDefaults.cardElevation(defaultElevation=9.dp)) {
-                                    Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF1B2C40), Color(0xFF101A29), Color(0xFF14263A)))).padding(horizontal=16.dp, vertical=14.dp), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                                        Box(Modifier.size(42.dp).shadow(7.dp, RoundedCornerShape(12.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF70D8FF), Color(0xFF0879B8), Color(0xFF06436D))), RoundedCornerShape(12.dp)).border(1.dp, Color(0xFFB7EEFF).copy(alpha=0.8f), RoundedCornerShape(12.dp)), contentAlignment=Alignment.Center) {
-                                            Text("${index+1}", color=Color.White, fontWeight=FontWeight.Black, fontSize=19.sp)
-                                        }
-                                        Column(Modifier.weight(1f)) {
-                                            Text("ЗАКАЗ ${index+1}", color=Silver, fontWeight=FontWeight.Black, fontSize=16.sp, letterSpacing=1.1.sp)
-                                            Text("ОТКРЫТЬ КАРТОЧКУ", color=Muted, fontWeight=FontWeight.Medium, fontSize=9.sp, letterSpacing=1.2.sp)
-                                        }
-                                        Icon(Icons.Default.ArrowForward, contentDescription=null, tint=NeonBlue, modifier=Modifier.size(21.dp))
-                                    }
-                                }
+                                PremiumOrderCard(
+                                    order = order,
+                                    index = index,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { pageIndex=index; viewer=true },
+                                    onLongClick = { menuExpanded=true }
+                                )
                                 DropdownMenu(expanded=menuExpanded, onDismissRequest={menuExpanded=false}) {
                                     DropdownMenuItem(
                                         text={Text("Удалить заказ", color=Red)},
@@ -389,6 +381,110 @@ private fun OrdersApp() {
             onDismiss={editingOrder=null},
             onSave={updated -> persist(orders.map { if(it.id==existing.id) updated.copy(id=existing.id) else it }); editingOrder=null}
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PremiumOrderCard(
+    order: Order,
+    index: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val recipient = listOf(order.surname, order.firstName).filter { it.isNotBlank() }.joinToString(" ")
+    Box(
+        modifier = modifier
+            .shadow(18.dp, shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFF7CE1FF), Color(0xFF174C70), Color(0xFF081522), Color(0xFF4CBCEB))
+                ), shape
+            )
+            .border(
+                1.2.dp,
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(Color(0xFFD2F6FF), Color(0xFF3C9CC8), Color(0xFF152C40))
+                ),
+                shape
+            )
+            .padding(1.5.dp)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF263C52), Color(0xFF101C2B), Color(0xFF080F19))
+                ), shape
+            )
+            .combinedClickable(onClick=onClick, onLongClick=onLongClick)
+            .padding(horizontal=15.dp, vertical=14.dp)
+    ) {
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.size(48.dp)
+                        .shadow(9.dp, RoundedCornerShape(14.dp))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(Color(0xFFB7F0FF), Color(0xFF36B9F0), Color(0xFF07517E))
+                            ), RoundedCornerShape(14.dp)
+                        )
+                        .border(1.dp, Color(0xFFE0FAFF).copy(alpha=0.85f), RoundedCornerShape(14.dp)),
+                    contentAlignment=Alignment.Center
+                ) {
+                    Text("${index + 1}", color=Color(0xFF061522), fontWeight=FontWeight.Black, fontSize=21.sp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                    Text("ЗАКАЗ №${index + 1}", color=Silver, fontWeight=FontWeight.Black, fontSize=16.sp, letterSpacing=1.2.sp)
+                    Text(order.city.ifBlank { "ГОРОД НЕ УКАЗАН" }, color=Color(0xFF9DDDF5), fontWeight=FontWeight.Bold, fontSize=12.sp, letterSpacing=0.6.sp, maxLines=1)
+                    Text(recipient.ifBlank { "Получатель не указан" }, color=Muted, fontSize=11.sp, maxLines=1)
+                }
+                Icon(Icons.Default.ArrowForward, contentDescription=null, tint=Color(0xFF8DE4FF), modifier=Modifier.size(23.dp))
+            }
+            Box(
+                Modifier.fillMaxWidth().height(1.dp).background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color(0xFF68D6FF).copy(alpha=0.75f), Color.Transparent)
+                    )
+                )
+            )
+            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(
+                    "НП: ${order.branch.ifBlank { "—" }}",
+                    color=Silver.copy(alpha=0.92f),
+                    fontSize=11.sp,
+                    fontWeight=FontWeight.SemiBold
+                )
+                if (order.amount.isNotBlank()) {
+                    Text("${order.amount} грн", color=Color(0xFFBDEEFF), fontSize=13.sp, fontWeight=FontWeight.Black)
+                }
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
+                if (order.isCod) PremiumStatusChip("НАЛОЖКА", Red)
+                if (order.isPaid) PremiumStatusChip("ОПЛАЧЕНО", Green)
+                if (order.myDelivery) PremiumStatusChip("МОЯ ОПЛАТА", Orange)
+                if (!order.isCod && !order.isPaid && !order.myDelivery) {
+                    Text("СТАТУС НЕ ВЫБРАН", color=Muted, fontSize=9.sp, letterSpacing=0.8.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PremiumStatusChip(label: String, color: Color) {
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        Modifier.shadow(4.dp, shape)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(color.copy(alpha=0.95f), color.copy(alpha=0.55f), Color(0xFF101722))
+                ), shape
+            )
+            .border(0.8.dp, color.copy(alpha=0.9f), shape)
+            .padding(horizontal=8.dp, vertical=5.dp)
+    ) {
+        Text(label, color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Black, letterSpacing=0.4.sp)
     }
 }
 

@@ -245,9 +245,9 @@ private fun OrdersApp() {
                 Spacer(Modifier.weight(1f))
                 PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                    IconButton(onClick={flipTo((pageIndex-1).coerceAtLeast(0)), enabled=!isFlipping && pageIndex>0) { Icon(Icons.Default.ArrowBack,null) }
+                    IconButton(onClick={ flipTo((pageIndex-1).coerceAtLeast(0)) }, enabled=!isFlipping && pageIndex>0) { Icon(Icons.Default.ArrowBack,null) }
                     Text("Листай влево / вправо", color=Muted, fontSize=13.sp)
-                    IconButton(onClick={flipTo((pageIndex+1).coerceAtMost(current.lastIndex)), enabled=!isFlipping && pageIndex<current.lastIndex) { Icon(Icons.Default.ArrowForward,null) }
+                    IconButton(onClick={ flipTo((pageIndex+1).coerceAtMost(current.lastIndex)) }, enabled=!isFlipping && pageIndex<current.lastIndex) { Icon(Icons.Default.ArrowForward,null) }
                 }
             }
         } else {

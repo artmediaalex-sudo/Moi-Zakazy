@@ -21,6 +21,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -39,6 +41,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,6 +66,7 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private val Red = Color(0xFFFF343B)
 private val Green = Color(0xFF25C46A)
@@ -150,6 +155,23 @@ private fun OrdersApp() {
     var editingOrder by remember { mutableStateOf<Order?>(null) }
     var pageIndex by remember { mutableIntStateOf(0) }
     var viewer by remember { mutableStateOf(false) }
+    val flipRotation = remember { Animatable(0f) }
+    val flipScope = rememberCoroutineScope()
+    var flipForward by remember { mutableStateOf(true) }
+    var isFlipping by remember { mutableStateOf(false) }
+    fun flipTo(nextIndex: Int) {
+        if (isFlipping || nextIndex !in current.indices || nextIndex == pageIndex) return
+        flipForward = nextIndex > pageIndex
+        val edgeAngle = if (flipForward) -82f else 82f
+        isFlipping = true
+        flipScope.launch {
+            flipRotation.animateTo(edgeAngle, animationSpec = tween(190))
+            pageIndex = nextIndex
+            flipRotation.snapTo(-edgeAngle)
+            flipRotation.animateTo(0f, animationSpec = tween(230))
+            isFlipping = false
+        }
+    }
     var search by remember { mutableStateOf("") }
     var completedDates by remember {
         mutableStateOf(prefs.getStringSet("completed_dates", emptySet())?.toSet() ?: emptySet())
@@ -192,13 +214,18 @@ private fun OrdersApp() {
             val order = current[safeIndex]
             Column(
                 Modifier.fillMaxSize().padding(padding).padding(18.dp)
-                    .pointerInput(current, safeIndex) {
+                    .graphicsLayer {
+                        rotationY = flipRotation.value
+                        cameraDistance = 28f * density
+                        transformOrigin = TransformOrigin(if (flipForward) 0f else 1f, 0.5f)
+                    }
+                    .pointerInput(current, safeIndex, isFlipping) {
                         var total = 0f
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { _, drag -> total += drag },
                             onDragEnd = {
-                                if (total < -60) pageIndex = (pageIndex + 1).coerceAtMost(current.lastIndex)
-                                if (total > 60) pageIndex = (pageIndex - 1).coerceAtLeast(0)
+                                if (total < -60) flipTo((pageIndex + 1).coerceAtMost(current.lastIndex))
+                                if (total > 60) flipTo((pageIndex - 1).coerceAtLeast(0))
                                 total = 0f
                             }
                         )
@@ -217,9 +244,9 @@ private fun OrdersApp() {
                 Spacer(Modifier.weight(1f))
                 PaymentButtons(order) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                    IconButton(onClick={pageIndex=(pageIndex-1).coerceAtLeast(0)}) { Icon(Icons.Default.ArrowBack,null) }
+                    IconButton(onClick={flipTo((pageIndex-1).coerceAtLeast(0)), enabled=!isFlipping && pageIndex>0) { Icon(Icons.Default.ArrowBack,null) }
                     Text("Листай влево / вправо", color=Muted, fontSize=13.sp)
-                    IconButton(onClick={pageIndex=(pageIndex+1).coerceAtMost(current.lastIndex)}) { Icon(Icons.Default.ArrowForward,null) }
+                    IconButton(onClick={flipTo((pageIndex+1).coerceAtMost(current.lastIndex)), enabled=!isFlipping && pageIndex<current.lastIndex) { Icon(Icons.Default.ArrowForward,null) }
                 }
             }
         } else {

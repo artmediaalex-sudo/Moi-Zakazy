@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -244,14 +245,13 @@ private fun OrdersApp() {
                 Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
                 HorizontalDivider()
                 if (order.amount.isNotBlank()) Text("Сумма заказа: ${order.amount} грн", fontSize=24.sp)
-                OutlinedButton(onClick={editingOrder=order}, modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp, Red), colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver)) { Text("РЕДАКТИРОВАТЬ ЗАКАЗ", fontWeight=FontWeight.Bold) }
                 if (order.products.isNotEmpty()) {
                     Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                         Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold)
                         order.products.forEachIndexed { i, product -> Text("${i + 1}. $product", color=Silver, fontSize=12.sp, lineHeight=15.sp) }
                     }
                 }
-                TextButton(onClick={editingOrder=order}, contentPadding=PaddingValues(horizontal=6.dp, vertical=0.dp), modifier=Modifier.align(Alignment.End).heightIn(min=28.dp)) { Text("Редактировать заказ", fontWeight=FontWeight.Bold) }
+                IconButton(onClick={editingOrder=order}, modifier=Modifier.align(Alignment.End).size(28.dp)) { Icon(Icons.Default.Edit, contentDescription="Редактировать заказ", tint=Red, modifier=Modifier.size(16.dp)) }
                 PaymentButtons(order, compact=true) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick={ flipTo((pageIndex-1).coerceAtLeast(0)) }, enabled=!isFlipping && pageIndex>0) { Icon(Icons.Default.ArrowBack,null) }
@@ -440,9 +440,17 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
         .border(BorderStroke(if(active) 1.6.dp else 1.dp, if(active) color else Color(0xFF64748B)), shape)
         .combinedClickable(onClick=onClick), contentAlignment=Alignment.Center) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
-            Spacer(Modifier.fillMaxWidth(0.55f).height(2.dp).background(highlight, RoundedCornerShape(50)))
-            Text(label, modifier=Modifier.padding(horizontal=if(compact) 3.dp else 12.dp, vertical=if(compact) 4.dp else 9.dp), fontSize=14.sp,
-                fontWeight=if(active) FontWeight.Bold else FontWeight.Medium, color=if(active) Color.White else Silver)
+            if (!compact) Spacer(Modifier.fillMaxWidth(0.55f).height(2.dp).background(highlight, RoundedCornerShape(50)))
+            Text(
+                label,
+                modifier=Modifier.fillMaxWidth().padding(horizontal=if(compact) 2.dp else 12.dp, vertical=if(compact) 4.dp else 9.dp),
+                fontSize=if(compact) 9.sp else 14.sp,
+                maxLines=1,
+                softWrap=false,
+                textAlign=androidx.compose.ui.text.style.TextAlign.Center,
+                fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,
+                color=if(active) Color.White else Silver
+            )
         }
     }
 }
@@ -620,11 +628,15 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=12.sp, fontWeight=FontWeight.Bold)
                     OutlinedButton(
                         onClick={ startProductVoice?.invoke() },
-                        contentPadding=PaddingValues(horizontal=10.dp, vertical=4.dp)
+                        modifier=Modifier.height(36.dp),
+                        shape=RoundedCornerShape(8.dp),
+                        border=BorderStroke(1.dp, Muted.copy(alpha=0.65f)),
+                        colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver),
+                        contentPadding=PaddingValues(horizontal=10.dp, vertical=0.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription=null, modifier=Modifier.size(18.dp))
+                        Icon(Icons.Default.Add, contentDescription=null, modifier=Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Добавить товар")
+                        Text("Добавить товар", fontSize=13.sp, maxLines=1, softWrap=false)
                     }
                 }
                 order.products.forEachIndexed { index, product ->

@@ -263,28 +263,71 @@ private fun OrdersApp() {
             }
         } else {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp)) {
-                Text("Папка отправки", color=Color.Gray, fontSize=13.sp)
-                var dateText by remember(selectedDate) { mutableStateOf(selectedDate) }
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedTextField(dateText, {dateText=it; selectedDate=it}, label={Text("Дата")}, modifier=Modifier.weight(1f), singleLine=true)
-                    if (dates.isNotEmpty()) {
-                        var expanded by remember { mutableStateOf(false) }
-                        Box {
-                            OutlinedButton(onClick={expanded=true}) { Text("Папки") }
-                            DropdownMenu(expanded, {expanded=false}) {
-                                dates.forEach { d -> DropdownMenuItem(text={Text(d)}, onClick={selectedDate=d; expanded=false}) }
-                            }
+                val heroShape = RoundedCornerShape(22.dp)
+                Box(
+                    Modifier.fillMaxWidth().padding(top=10.dp, bottom=14.dp)
+                        .shadow(14.dp, heroShape)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.linearGradient(
+                                listOf(Color(0xFF1D4663), Color(0xFF10263A), Color(0xFF091522))
+                            ), heroShape
+                        )
+                        .border(1.dp, Color(0xFF3E9BC5).copy(alpha=0.8f), heroShape)
+                        .padding(horizontal=16.dp, vertical=17.dp)
+                ) {
+                    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(13.dp)) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                            contentDescription = "TAD AUTO",
+                            modifier = Modifier.size(54.dp)
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            Text("TAD AUTO", color=Silver, fontSize=20.sp, fontWeight=FontWeight.Black, letterSpacing=2.sp)
+                            Text("ЖУРНАЛ ОТПРАВОК", color=Color(0xFF8EDFFF), fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=1.8.sp)
+                            Text("Управление заказами", color=Muted, fontSize=11.sp)
+                        }
+                        Column(horizontalAlignment=Alignment.End) {
+                            Text("${current.size}", color=Color(0xFF8EDFFF), fontSize=27.sp, fontWeight=FontWeight.Black)
+                            Text("ЗАКАЗОВ", color=Muted, fontSize=9.sp, fontWeight=FontWeight.Bold, letterSpacing=1.sp)
                         }
                     }
                 }
-                OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth().padding(top=8.dp),
-                    leadingIcon={Icon(Icons.Default.Search,null)}, placeholder={Text("Поиск по фамилии, городу, телефону")}, singleLine=true)
-                Row(Modifier.fillMaxWidth().padding(vertical=12.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                    Column {
-                        Text("ЗАКАЗЫ ЗА ДЕНЬ", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold, letterSpacing=1.3.sp)
-                        Text("${current.size} заказов", color=Silver, fontWeight=FontWeight.Black, fontSize=22.sp)
+                Text("ПАПКА ОТПРАВКИ", color=Color(0xFF8EDFFF), fontSize=10.sp, fontWeight=FontWeight.Black, letterSpacing=1.5.sp,
+                    modifier=Modifier.padding(start=4.dp, bottom=7.dp))
+                var dateText by remember(selectedDate) { mutableStateOf(selectedDate) }
+                Column(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp))
+                        .border(1.dp, Color(0xFF29445D), RoundedCornerShape(18.dp)).padding(12.dp),
+                    verticalArrangement=Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
+                        OutlinedTextField(dateText, {dateText=it; selectedDate=it}, label={Text("Дата отправки")},
+                            modifier=Modifier.weight(1f), singleLine=true, shape=RoundedCornerShape(13.dp))
+                        if (dates.isNotEmpty()) {
+                            var expanded by remember { mutableStateOf(false) }
+                            Box {
+                                OutlinedButton(onClick={expanded=true}, shape=RoundedCornerShape(13.dp),
+                                    border=BorderStroke(1.dp, Color(0xFF3D8DB7))) { Text("АРХИВ", fontWeight=FontWeight.Bold) }
+                                DropdownMenu(expanded, {expanded=false}) {
+                                    dates.forEach { d -> DropdownMenuItem(text={Text(d)}, onClick={dateText=d; selectedDate=d; expanded=false}) }
+                                }
+                            }
+                        }
                     }
-                    TextButton(onClick={viewer=true; pageIndex=0}, enabled=current.isNotEmpty()) { Text("Листать", color=Red) }
+                    OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth(),
+                        leadingIcon={Icon(Icons.Default.Search,null, tint=NeonBlue)},
+                        placeholder={Text("Поиск: фамилия, город или телефон")}, singleLine=true,
+                        shape=RoundedCornerShape(13.dp))
+                }
+                Row(Modifier.fillMaxWidth().padding(top=14.dp, bottom=10.dp),
+                    horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                    Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Text("ЗАКАЗЫ ЗА ДЕНЬ", color=Muted, fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=1.4.sp)
+                        Text("${current.size} заказов", color=Silver, fontWeight=FontWeight.Black, fontSize=23.sp)
+                    }
+                    TextButton(onClick={viewer=true; pageIndex=0}, enabled=current.isNotEmpty()) {
+                        Text("ЛИСТАТЬ  ›", color=NeonBlue, fontWeight=FontWeight.Black)
+                    }
                 }
                 if (selectedDate in completedDates) {
                     GlossyActionButton("ДЕНЬ ЗАВЕРШЁН  •  ПОСМОТРЕТЬ ОТЧЁТ", Green, Modifier.fillMaxWidth()) { showReportDialog=true }

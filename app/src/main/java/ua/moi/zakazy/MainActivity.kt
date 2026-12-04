@@ -1,5 +1,8 @@
 package ua.moi.zakazy
 
+import android.app.DatePickerDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -42,6 +45,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -66,6 +70,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -89,6 +94,33 @@ private val BrandScheme = darkColorScheme(
 )
 private fun today() = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date())
 
+private fun groupPhoneDigits(digits: String, groups: IntArray): String {
+    var offset = 0
+    val parts = mutableListOf<String>()
+    groups.forEach { size ->
+        if (offset < digits.length) {
+            val end = minOf(offset + size, digits.length)
+            parts += digits.substring(offset, end)
+            offset = end
+        }
+    }
+    if (offset < digits.length) parts += digits.substring(offset)
+    return parts.joinToString("-")
+}
+
+private fun formatPhoneNumber(input: String): String {
+    val digits = input.filter { it.isDigit() }
+    if (digits.isBlank()) return ""
+    val international = digits.startsWith("380") &&
+        (input.trim().startsWith("+") || digits.length > 10)
+    return if (international) {
+        val subscriber = digits.drop(3).take(9)
+        "+380" + if (subscriber.isEmpty()) "" else "-${groupPhoneDigits(subscriber, intArrayOf(2, 3, 2, 2))}"
+    } else {
+        groupPhoneDigits(digits.take(10), intArrayOf(3, 3, 2, 2))
+    }
+}
+
 data class Order(
     val id: Long = System.currentTimeMillis(),
     val date: String = today(),
@@ -105,6 +137,7 @@ data class Order(
     val isCod: Boolean = false,
     val isPaid: Boolean = false,
     val myDelivery: Boolean = false,
+    val isFavorite: Boolean = false,
     val products: List<String> = emptyList()
 ) {
     fun toJson() = JSONObject().apply {
@@ -112,7 +145,7 @@ data class Order(
         put("branch", branch); put("surname", surname); put("firstName", firstName)
         put("middleName", middleName); put("phone", phone); put("amount", amount)
         put("deliveryCost", deliveryCost); put("raw", raw); put("isCod", isCod)
-        put("isPaid", isPaid); put("myDelivery", myDelivery)
+        put("isPaid", isPaid); put("myDelivery", myDelivery); put("isFavorite", isFavorite)
         put("products", JSONArray(products))
     }
     companion object {
@@ -120,10 +153,10 @@ data class Order(
             id=o.optLong("id", System.currentTimeMillis()), date=o.optString("date", today()),
             city=o.optString("city"), region=o.optString("region"), branch=o.optString("branch"),
             surname=o.optString("surname"), firstName=o.optString("firstName"),
-            middleName=o.optString("middleName"), phone=o.optString("phone"),
+            middleName=o.optString("middleName"), phone=formatPhoneNumber(o.optString("phone")),
             amount=o.optString("amount"), deliveryCost=o.optString("deliveryCost"),
             raw=o.optString("raw"), isCod=o.optBoolean("isCod"),
-            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery"),
+            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery"), isFavorite=o.optBoolean("isFavorite"),
             products=(0 until (o.optJSONArray("products")?.length() ?: 0)).map { o.optJSONArray("products")!!.optString(it) }
         )
     }
@@ -166,6 +199,8 @@ private fun OrdersApp() {
     var flipForward by remember { mutableStateOf(true) }
     var isFlipping by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("all") }
+    var filterMenuExpanded by remember { mutableStateOf(false) }
     var completedDates by remember {
         mutableStateOf(prefs.getStringSet("completed_dates", emptySet())?.toSet() ?: emptySet())
     }
@@ -174,7 +209,18 @@ private fun OrdersApp() {
     val dates = orders.map { it.date }.distinct().sortedDescending()
     val dateOrders = orders.filter { it.date == selectedDate }.sortedBy { it.id }
     val current = dateOrders
-        .filter { search.isBlank() || listOf(it.city,it.surname,it.firstName,it.phone).any { s -> s.contains(search,true) } }
+        .filter { order ->
+            val matchesSearch = search.isBlank() || listOf(order.city, order.surname, order.firstName, order.phone)
+                .any { value -> value.contains(search, true) }
+            val matchesFilter = when (statusFilter) {
+                "cod" -> order.isCod
+                "paid" -> order.isPaid
+                "delivery" -> order.myDelivery
+                "favorite" -> order.isFavorite
+                else -> true
+            }
+            matchesSearch && matchesFilter
+        }
         .sortedBy { it.id }
 
     fun flipTo(nextIndex: Int) {
@@ -210,11 +256,17 @@ private fun OrdersApp() {
                         )
                     }
                 },
-                navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Icon(Icons.Default.ArrowBack, null) } },
-                actions = { if (!viewer) IconButton(onClick={showEditor=true}) { Icon(Icons.Default.Add, "Добавить") } }
+                navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Image(painterResource(R.drawable.ic_home), contentDescription="На главный экран", modifier=Modifier.size(34.dp)) } },
             )
         },
-        floatingActionButton = { if (!viewer) FloatingActionButton(onClick={showEditor=true}, containerColor=NeonBlue, contentColor=Color(0xFF04111C), elevation=FloatingActionButtonDefaults.elevation(defaultElevation=10.dp, pressedElevation=16.dp)) { Icon(Icons.Default.Add, "Добавить заказ") } }
+        floatingActionButton = { if (!viewer) {
+            Image(
+                painter=painterResource(R.drawable.btn_new_order),
+                contentDescription="Добавить новый заказ",
+                contentScale=ContentScale.Fit,
+                modifier=Modifier.width(178.dp).height(48.dp).combinedClickable(onClick={showEditor=true})
+            )
+        } }
     ) { padding ->
         if (viewer && current.isNotEmpty()) {
             val safeIndex = pageIndex.coerceIn(0, current.lastIndex)
@@ -239,21 +291,64 @@ private fun OrdersApp() {
                     },
                 verticalArrangement=Arrangement.spacedBy(16.dp)
             ) {
-                Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Muted, fontSize=14.sp, fontWeight=FontWeight.SemiBold)
-                Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=32.sp, fontWeight=FontWeight.Bold)
-                Text("НП ${order.branch.ifBlank { "—" }}", fontSize=22.sp)
-                HorizontalDivider(color=Color(0xFF394657))
-                Text(listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=26.sp, fontWeight=FontWeight.SemiBold)
-                Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=24.sp)
-                HorizontalDivider()
-                if (order.amount.isNotBlank()) Text("Сумма заказа: ${order.amount} грн", fontSize=24.sp)
-                if (order.products.isNotEmpty()) {
-                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                        Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold)
-                        order.products.forEachIndexed { i, product -> Text("${i + 1}. $product", color=Silver, fontSize=12.sp, lineHeight=15.sp) }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.ic_info), contentDescription=null, modifier=Modifier.size(28.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("\${order.date}  •  ЗАКАЗ \${safeIndex+1} ИЗ \${current.size}", color=Muted, fontSize=14.sp, fontWeight=FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick={persist(orders.map { if(it.id==order.id) it.copy(isFavorite=!it.isFavorite) else it })}) {
+                        Image(painterResource(R.drawable.ic_favorite), contentDescription=if(order.isFavorite) "Убрать из избранного" else "В избранное", modifier=Modifier.size(34.dp))
                     }
                 }
-                IconButton(onClick={editingOrder=order}, modifier=Modifier.align(Alignment.End).size(28.dp)) { Icon(Icons.Default.Edit, contentDescription="Редактировать заказ", tint=Red, modifier=Modifier.size(16.dp)) }
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(30.dp))
+                    Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=26.sp, fontWeight=FontWeight.Bold)
+                }
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))
+                    Text("НП \${order.branch.ifBlank { "—" }}", fontSize=20.sp)
+                }
+                HorizontalDivider(color=Color(0xFF394657))
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Image(painterResource(R.drawable.ic_recipient), contentDescription=null, modifier=Modifier.size(30.dp))
+                    Text(listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ").ifBlank{"Получатель не указан"}, fontSize=23.sp, fontWeight=FontWeight.SemiBold, modifier=Modifier.weight(1f))
+                }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(order.phone.ifBlank{"Телефон не указан"}, fontSize=22.sp, modifier=Modifier.weight(1f))
+                    IconButton(onClick={
+                        val clipboard=context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Телефон", order.phone))
+                        Toast.makeText(context, "Телефон скопирован", Toast.LENGTH_SHORT).show()
+                    }) { Image(painterResource(R.drawable.ic_copy), contentDescription="Скопировать телефон", modifier=Modifier.size(34.dp)) }
+                    IconButton(onClick={
+                        val shareText=listOf("Заказ \${safeIndex+1}", order.city, order.branch, order.phone, order.amount)
+                            .filter { it.isNotBlank() }.joinToString("\\n")
+                        val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }
+                        context.startActivity(Intent.createChooser(send, "Поделиться заказом"))
+                    }) { Image(painterResource(R.drawable.ic_share), contentDescription="Поделиться заказом", modifier=Modifier.size(34.dp)) }
+                }
+                HorizontalDivider()
+                if (order.amount.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Image(painterResource(R.drawable.ic_amount), contentDescription=null, modifier=Modifier.size(32.dp))
+                    Text("Сумма заказа: \${order.amount} грн", fontSize=22.sp)
+                }
+                if (order.deliveryCost.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Image(painterResource(R.drawable.ic_delivery), contentDescription=null, modifier=Modifier.size(32.dp))
+                    Text("Доставка: \${order.deliveryCost} грн", fontSize=18.sp)
+                }
+                if (order.products.isNotEmpty()) {
+                    Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Image(painterResource(R.drawable.ic_parcel), contentDescription=null, modifier=Modifier.size(30.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold)
+                        }
+                        order.products.forEachIndexed { i, product -> Text("\${i + 1}. $product", color=Silver, fontSize=12.sp, lineHeight=15.sp) }
+                    }
+                }
+                IconButton(onClick={editingOrder=order}, modifier=Modifier.align(Alignment.End).size(36.dp)) {
+                    Image(painterResource(R.drawable.ic_edit), contentDescription="Редактировать заказ", modifier=Modifier.size(32.dp))
+                }
                 PaymentButtons(order, compact=true) { updated -> persist(orders.map { if(it.id==order.id) updated else it }) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     IconButton(onClick={ flipTo((pageIndex-1).coerceAtLeast(0)) }, enabled=!isFlipping && pageIndex>0) { Icon(Icons.Default.ArrowBack,null) }
@@ -302,7 +397,21 @@ private fun OrdersApp() {
                 ) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
                         OutlinedTextField(dateText, {dateText=it; selectedDate=it}, label={Text("Дата отправки")},
+                            leadingIcon={Image(painterResource(R.drawable.ic_calendar), contentDescription=null, modifier=Modifier.size(30.dp))},
                             modifier=Modifier.weight(1f), singleLine=true, shape=RoundedCornerShape(13.dp))
+                        Image(
+                            painter=painterResource(R.drawable.btn_date),
+                            contentDescription="Выбрать дату",
+                            contentScale=ContentScale.Fit,
+                            modifier=Modifier.width(66.dp).height(30.dp).combinedClickable(onClick={
+                                val now=Calendar.getInstance()
+                                DatePickerDialog(context, { _, year, month, day ->
+                                    val chosen=String.format(Locale.getDefault(), "%02d.%02d.%04d", day, month + 1, year)
+                                    dateText=chosen
+                                    selectedDate=chosen
+                                }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+                            })
+                        )
                         if (dates.isNotEmpty()) {
                             var expanded by remember { mutableStateOf(false) }
                             Box {
@@ -315,15 +424,42 @@ private fun OrdersApp() {
                         }
                     }
                     OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth(),
-                        leadingIcon={Icon(Icons.Default.Search,null, tint=NeonBlue)},
-                        placeholder={Text("Поиск: фамилия, город или телефон")}, singleLine=true,
+                        leadingIcon={Image(painterResource(R.drawable.btn_search), contentDescription=null,
+                            modifier=Modifier.width(66.dp).height(28.dp), contentScale=ContentScale.Fit)},
+                        placeholder={Text("Фамилия, город или телефон")}, singleLine=true,
                         shape=RoundedCornerShape(13.dp))
+                    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Box {
+                            Image(painterResource(R.drawable.btn_filter), contentDescription="Фильтр заказов",
+                                contentScale=ContentScale.Fit, modifier=Modifier.width(84.dp).height(38.dp)
+                                    .combinedClickable(onClick={filterMenuExpanded=true}))
+                            DropdownMenu(expanded=filterMenuExpanded, onDismissRequest={filterMenuExpanded=false}) {
+                                listOf("Все заказы" to "all", "Наложенный платёж" to "cod", "Оплачено" to "paid",
+                                    "Моя оплата" to "delivery", "Избранное" to "favorite").forEach { (label, value) ->
+                                    DropdownMenuItem(text={Text(label)}, onClick={statusFilter=value; filterMenuExpanded=false})
+                                }
+                            }
+                        }
+                        Image(painterResource(R.drawable.btn_refresh), contentDescription="Обновить список",
+                            contentScale=ContentScale.Fit, modifier=Modifier.width(90.dp).height(38.dp)
+                                .combinedClickable(onClick={
+                                    runCatching {
+                                        val saved=JSONArray(prefs.getString("items", "[]"))
+                                        orders=(0 until saved.length()).map { Order.fromJson(saved.getJSONObject(it)) }
+                                        search=""
+                                        statusFilter="all"
+                                    }.onFailure { Toast.makeText(context, "Не удалось обновить список", Toast.LENGTH_SHORT).show() }
+                                }))
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top=14.dp, bottom=10.dp),
                     horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                    Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text("ЗАКАЗЫ ЗА ДЕНЬ", color=Muted, fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=1.4.sp)
-                        Text("${current.size} заказов", color=Silver, fontWeight=FontWeight.Black, fontSize=23.sp)
+                    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Image(painterResource(R.drawable.ic_orders), contentDescription=null, modifier=Modifier.size(34.dp))
+                        Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            Text("ЗАКАЗЫ ЗА ДЕНЬ", color=Muted, fontSize=10.sp, fontWeight=FontWeight.Bold, letterSpacing=1.4.sp)
+                            Text("${current.size} заказов", color=Silver, fontWeight=FontWeight.Black, fontSize=23.sp)
+                        }
                     }
                     TextButton(onClick={viewer=true; pageIndex=0}, enabled=current.isNotEmpty()) {
                         Text("ЛИСТАТЬ  ›", color=NeonBlue, fontWeight=FontWeight.Black)
@@ -436,81 +572,17 @@ private fun PremiumOrderCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    val recipient = listOf(order.surname, order.firstName).filter { it.isNotBlank() }.joinToString(" ")
-    Box(
-        modifier = modifier
-            .shadow(18.dp, shape)
-            .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(Color(0xFF7CE1FF), Color(0xFF174C70), Color(0xFF081522), Color(0xFF4CBCEB))
-                ), shape
-            )
-            .border(
-                1.2.dp,
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(Color(0xFFD2F6FF), Color(0xFF3C9CC8), Color(0xFF152C40))
-                ),
-                shape
-            )
-            .padding(1.5.dp)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color(0xFF263C52), Color(0xFF101C2B), Color(0xFF080F19))
-                ), shape
-            )
-            .combinedClickable(onClick=onClick, onLongClick=onLongClick)
-            .padding(horizontal=15.dp, vertical=14.dp)
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier=modifier.shadow(8.dp, shape).background(Panel, shape).border(1.dp, Color(0xFF29445D), shape)
+            .combinedClickable(onClick=onClick, onLongClick=onLongClick).padding(horizontal=14.dp, vertical=10.dp),
+        verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(10.dp)
     ) {
-        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(48.dp)
-                        .shadow(9.dp, RoundedCornerShape(14.dp))
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(Color(0xFFB7F0FF), Color(0xFF36B9F0), Color(0xFF07517E))
-                            ), RoundedCornerShape(14.dp)
-                        )
-                        .border(1.dp, Color(0xFFE0FAFF).copy(alpha=0.85f), RoundedCornerShape(14.dp)),
-                    contentAlignment=Alignment.Center
-                ) {
-                    Text("${index + 1}", color=Color(0xFF061522), fontWeight=FontWeight.Black, fontSize=21.sp)
-                }
-                Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                    Text("ЗАКАЗ №${index + 1}", color=Silver, fontWeight=FontWeight.Black, fontSize=16.sp, letterSpacing=1.2.sp)
-                    Text(order.city.ifBlank { "ГОРОД НЕ УКАЗАН" }, color=Color(0xFF9DDDF5), fontWeight=FontWeight.Bold, fontSize=12.sp, letterSpacing=0.6.sp, maxLines=1)
-                    Text(recipient.ifBlank { "Получатель не указан" }, color=Muted, fontSize=11.sp, maxLines=1)
-                }
-                Icon(Icons.Default.ArrowForward, contentDescription=null, tint=Color(0xFF8DE4FF), modifier=Modifier.size(23.dp))
-            }
-            Box(
-                Modifier.fillMaxWidth().height(1.dp).background(
-                    androidx.compose.ui.graphics.Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color(0xFF68D6FF).copy(alpha=0.75f), Color.Transparent)
-                    )
-                )
-            )
-            Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
-                Text(
-                    "НП: ${order.branch.ifBlank { "—" }}",
-                    color=Silver.copy(alpha=0.92f),
-                    fontSize=11.sp,
-                    fontWeight=FontWeight.SemiBold
-                )
-                if (order.amount.isNotBlank()) {
-                    Text("${order.amount} грн", color=Color(0xFFBDEEFF), fontSize=13.sp, fontWeight=FontWeight.Black)
-                }
-            }
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp), verticalAlignment=Alignment.CenterVertically) {
-                if (order.isCod) PremiumStatusChip("НАЛОЖКА", Red)
-                if (order.isPaid) PremiumStatusChip("ОПЛАЧЕНО", Green)
-                if (order.myDelivery) PremiumStatusChip("МОЯ ОПЛАТА", Orange)
-                if (!order.isCod && !order.isPaid && !order.myDelivery) {
-                    Text("СТАТУС НЕ ВЫБРАН", color=Muted, fontSize=9.sp, letterSpacing=0.8.sp)
-                }
-            }
-        }
+        Image(painterResource(R.drawable.ic_orders), contentDescription=null, modifier=Modifier.size(34.dp))
+        Text("Заказ " + (index + 1), color=Silver, fontWeight=FontWeight.Bold, fontSize=16.sp, modifier=Modifier.weight(1f))
+        if (order.isFavorite) Image(painterResource(R.drawable.ic_favorite), contentDescription="В избранном", modifier=Modifier.size(28.dp))
+        Icon(Icons.Default.ArrowForward, contentDescription="Открыть заказ", tint=Color(0xFF8DE4FF), modifier=Modifier.size(22.dp))
     }
 }
 
@@ -534,24 +606,8 @@ private fun PremiumStatusChip(label: String, color: Color) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PremiumMicButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Box(
-        modifier = modifier.height(58.dp)
-            .shadow(12.dp, shape)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color(0xFF8BE4FF), Color(0xFF168BC8), Color(0xFF063C67))
-                ), shape
-            )
-            .border(1.4.dp, Color(0xFFC6F3FF), shape)
-            .combinedClickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
-            Text("ГОЛОСОВОЙ ВВОД", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
-        }
-    }
+    Image(painterResource(R.drawable.btn_voice_input), contentDescription="Голосовой ввод",
+        contentScale=ContentScale.Fit, modifier=modifier.height(54.dp).combinedClickable(onClick=onClick))
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -586,14 +642,14 @@ private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Or
         }
         if (order.isCod && order.amount.isNotBlank()) Text("Наложенный платёж: ${order.amount} грн", color=Red, fontWeight=FontWeight.Bold, fontSize=12.sp)
     } else {
-        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(9.dp)) {
-            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f), compact=true) {
                 onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
             }
-            PaymentButton("Оплачено", order.isPaid, Green, Modifier.fillMaxWidth()) {
+            PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f), compact=true) {
                 onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
             }
-            PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.fillMaxWidth()) {
+            PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f), compact=true) {
                 onChange(order.copy(myDelivery=!order.myDelivery))
             }
         }
@@ -603,27 +659,14 @@ private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Or
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, onClick:()->Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    val face = if (active) color else PanelRaised
-    val highlight = if (active) Color.White.copy(alpha=0.30f) else Color.White.copy(alpha=0.13f)
-    Box(modifier=modifier.heightIn(min=if(compact) 38.dp else 52.dp).shadow(if(active) 7.dp else 4.dp, shape)
-        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(face.copy(alpha=if(active) 0.98f else 1f), face.copy(alpha=0.72f), Panel)), shape)
-        .border(BorderStroke(if(active) 1.6.dp else 1.dp, if(active) color else Color(0xFF64748B)), shape)
-        .combinedClickable(onClick=onClick), contentAlignment=Alignment.Center) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center) {
-            if (!compact) Spacer(Modifier.fillMaxWidth(0.55f).height(2.dp).background(highlight, RoundedCornerShape(50)))
-            Text(
-                label,
-                modifier=Modifier.fillMaxWidth().padding(horizontal=if(compact) 2.dp else 12.dp, vertical=if(compact) 4.dp else 9.dp),
-                fontSize=if(compact) 9.sp else 14.sp,
-                maxLines=1,
-                softWrap=false,
-                textAlign=androidx.compose.ui.text.style.TextAlign.Center,
-                fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,
-                color=if(active) Color.White else Silver
-            )
-        }
+    val image = when (label) {
+        "Наложенный платёж" -> R.drawable.btn_cod
+        "Оплачено" -> R.drawable.btn_paid
+        else -> R.drawable.btn_my_delivery
     }
+    Image(painterResource(image), contentDescription=label, contentScale=ContentScale.Fit,
+        alpha=if(active) 1f else 0.62f,
+        modifier=modifier.height(if(compact) 72.dp else 100.dp).combinedClickable(onClick=onClick))
 }
 
 @Composable
@@ -671,7 +714,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     0 -> order.copy(city=capitalizePlace(spoken), region="")
                     1 -> order.copy(branch=spokenNumberToDigits(spoken))
                     2 -> { val parts = spoken.split(" ", limit=2); order.copy(surname=parts[0], firstName=parts.getOrNull(1).orEmpty(), middleName="") }
-                    3 -> order.copy(phone=spoken.filter { it.isDigit() || it == '+' })
+                    3 -> order.copy(phone=formatPhoneNumber(spoken))
                     4 -> order.copy(amount=spoken.filter { it.isDigit() || it == ',' || it == '.' }.replace(',', '.'))
                     else -> order
                 }
@@ -729,7 +772,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                 OutlinedTextField(order.date,{order=order.copy(date=it)},label={Text("Дата отправки")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PremiumMicButton(modifier = Modifier.weight(1f)) { startGuided?.invoke(0) }
@@ -750,20 +793,30 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     ) {
                         Text("ТЕКСТ", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
+                    IconButton(onClick={speechLanguage=if(speechLanguage=="ru-RU") "uk-UA" else "ru-RU"}) {
+                        Image(painterResource(R.drawable.ic_settings), contentDescription="Язык распознавания: ${if(speechLanguage=="ru-RU") "русский" else "украинский"}",
+                            modifier=Modifier.size(34.dp))
+                    }
                 }
                 val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""
                 OutlinedTextField(cityRegion,{ value ->
                     val match = Regex("""^(.+?)\s*\((.+?)\)\s*$""").matchEntire(value.trim())
                     order = if (match != null) order.copy(city=match.groupValues[1].trim(), region=match.groupValues[2].trim())
                     else order.copy(city=capitalizePlace(value), region="")
-                },label={Text("Город (область)")},placeholder={Text("Харьков (Харьковская область)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                },label={Text("Город (область)")},placeholder={Text("Харьков (Харьковская область)")},
+                    leadingIcon={Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(30.dp))},
+                    modifier=Modifier.fillMaxWidth(),singleLine=true)
+                OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},
+                    leadingIcon={Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))},
+                    modifier=Modifier.fillMaxWidth(),singleLine=true)
                 val recipient = listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ")
                 OutlinedTextField(recipient,{ value ->
                     val parts=value.trim().split(Regex("""\s+"""),limit=2)
                     order=order.copy(surname=parts.firstOrNull().orEmpty(),firstName=parts.getOrNull(1).orEmpty(),middleName="")
-                },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=it)}
+                },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},
+                    leadingIcon={Image(painterResource(R.drawable.ic_recipient), contentDescription=null, modifier=Modifier.size(30.dp))},
+                    modifier=Modifier.fillMaxWidth(),singleLine=true)
+                Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=formatPhoneNumber(it))}
                 val customerQuery = if (order.phone.filter { it.isDigit() }.length >= 3) order.phone.filter { it.isDigit() }.takeLast(10) else recipient.trim()
                 val customerMatches = if (customerQuery.length >= 3) knownOrders.filter { customer ->
                     customer.id != initial.id && (
@@ -787,10 +840,14 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     }
                 }
                 Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                Field("Стоимость доставки, грн",order.deliveryCost,KeyboardType.Decimal){order=order.copy(deliveryCost=it)}
                 Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
                 PaymentButtons(order) { order=it }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                    Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=12.sp, fontWeight=FontWeight.Bold)
+                    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        Image(painterResource(R.drawable.ic_parcel), contentDescription=null, modifier=Modifier.size(30.dp))
+                        Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=12.sp, fontWeight=FontWeight.Bold)
+                    }
                     OutlinedButton(
                         onClick={ startProductVoice?.invoke() },
                         modifier=Modifier.height(36.dp),
@@ -799,7 +856,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                         colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver),
                         contentPadding=PaddingValues(horizontal=10.dp, vertical=0.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription=null, modifier=Modifier.size(16.dp))
+                        Image(painterResource(R.drawable.ic_add), contentDescription=null, modifier=Modifier.size(28.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Добавить товар", fontSize=13.sp, maxLines=1, softWrap=false)
                     }
@@ -821,13 +878,13 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                             onClick = { productDraft = product; editingProductIndex = index },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription="Редактировать товар", tint=Muted, modifier=Modifier.size(17.dp))
+                            Image(painterResource(R.drawable.ic_edit), contentDescription="Редактировать товар", modifier=Modifier.size(28.dp))
                         }
                         IconButton(
                             onClick = { order = order.copy(products = order.products.filterIndexed { i, _ -> i != index }) },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription="Удалить позицию", tint=Red, modifier=Modifier.size(18.dp))
+                            Image(painterResource(R.drawable.ic_delete), contentDescription="Удалить позицию", modifier=Modifier.size(28.dp))
                         }
                     }
                 }
@@ -871,7 +928,14 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
 
 @Composable
 private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,onValue:(String)->Unit) {
+    val fieldIcon = when (label) {
+        "Сумма заказа, грн" -> R.drawable.ic_amount
+        "Стоимость доставки, грн" -> R.drawable.ic_delivery
+        "Телефон" -> R.drawable.ic_recipient
+        else -> null
+    }
     OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
+        leadingIcon={if(fieldIcon != null) Image(painterResource(fieldIcon), contentDescription=null, modifier=Modifier.size(30.dp))},
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
 }
 
@@ -1011,7 +1075,7 @@ private fun parseOcr(base: Order, text: String): Order {
         return fallback
     }
     val branchMatch = Regex("""(?i)(?:нова\s+пошта|новая\s+почта|н\s*п|відділен(?:ня|ні)|отделен(?:ие|ии))\s*(?:№|номер|#)?\s*[:\-]?\s*(\d{1,14})""").find(text)
-    val phone = Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(text)?.value?.replace(Regex("""[^\d+]"""), "") ?: base.phone
+    val phone = formatPhoneNumber(Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(text)?.value ?: base.phone)
     val amount = Regex("""(\d+(?:[.,]\d{1,2})?)\s*(?:грив(?:ень|ны|на)?|грн|₴)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.replace(",", ".") ?: base.amount
     val delivery = Regex("""(?:доставк[аи]|пересылк[аи])\s*[:\-]?\s*(\d+(?:[.,]\d{1,2})?)""", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.replace(",", ".") ?: base.deliveryCost
     val city = capitalizePlace(valueAfter(listOf("Місто", "Город", "Населений пункт"), base.city))
@@ -1027,7 +1091,7 @@ private fun parseSpeech(base:Order, speech:String):Order {
     val t=speech.lowercase(Locale.ROOT)
     fun capture(pattern:String, fallback:String):String =
         Regex(pattern,RegexOption.IGNORE_CASE).find(speech)?.groupValues?.getOrNull(1)?.trim()?.trim(',', '.', ';') ?: fallback
-    val phone=Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(speech)?.value?.replace(Regex("""[^\d+]"""),"") ?: base.phone
+    val phone=formatPhoneNumber(Regex("""(?:\+?38)?0\d[\d\s()\-]{8,}""").find(speech)?.value ?: base.phone)
     val branchPattern="""(?:нов(?:ая|ой)\s+почт(?:а|ы)|нова\s+пошта|н\s*п|відділен(?:ня|ні)|отделен(?:ие|ии))\s*(?:номер|№|#)?\s*(\d{1,14})"""
     val branch=Regex(branchPattern,RegexOption.IGNORE_CASE).find(speech)?.groupValues?.get(1) ?: base.branch
     val city=capture("""(?:город|місто)\s+([^,;.!]+)""",base.city)

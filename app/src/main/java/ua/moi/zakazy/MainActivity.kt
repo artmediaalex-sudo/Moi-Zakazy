@@ -454,7 +454,9 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
     var voiceRaw by remember { mutableStateOf(initial.raw) }
     var speechLanguage by remember { mutableStateOf("ru-RU") }
     var guidedStep by remember { mutableIntStateOf(-1) }
+    var awaitingProductVoice by remember { mutableStateOf(false) }
     var startGuided by remember { mutableStateOf<((Int) -> Unit)?>(null) }
+    var startProductVoice by remember { mutableStateOf<(() -> Unit)?>(null) }
     val tts = remember { TextToSpeech(context) { _ -> } }
     DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
     val voiceHandler = remember { Handler(Looper.getMainLooper()) }
@@ -479,7 +481,11 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
         if (!spoken.isNullOrBlank()) {
-            if (guidedStep >= 0) {
+            if (awaitingProductVoice) {
+                awaitingProductVoice = false
+                order = order.copy(products = order.products + spoken.trim())
+                Toast.makeText(context, "Позиция добавлена: ${spoken.trim()}", Toast.LENGTH_SHORT).show()
+            } else if (guidedStep >= 0) {
                 order = when (guidedStep) {
                     0 -> order.copy(city=capitalizePlace(spoken), region="")
                     1 -> order.copy(branch=spokenNumberToDigits(spoken))
@@ -489,11 +495,14 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     else -> order
                 }
                 val next = guidedStep + 1
-                if (next < 5) startGuided?.invoke(next) else { guidedStep = -1; Toast.makeText(context, "Данные заполнены. Выбери статус оплаты и сохрани заказ.", Toast.LENGTH_LONG).show() }
+                if (next < 5) startGuided?.invoke(next) else { guidedStep = -1; Toast.makeText(context, "Данные заполнены. Выбери оплату и добавь товары.", Toast.LENGTH_LONG).show() }
             } else {
                 voiceRaw = listOf(voiceRaw, spoken).filter { it.isNotBlank() }.joinToString(". ")
                 order = parseSpeech(order.copy(raw=voiceRaw), spoken)
             }
+        } else if (awaitingProductVoice) {
+            awaitingProductVoice = false
+            Toast.makeText(context, "Не удалось распознать товар. Нажми + и повтори.", Toast.LENGTH_LONG).show()
         } else if (guidedStep >= 0) { guidedStep = -1; Toast.makeText(context, "Не удалось распознать ответ. Повтори диктовку.", Toast.LENGTH_LONG).show() }
     }
     startGuided = { step ->
@@ -510,6 +519,24 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
         voiceHandler.postDelayed({ runCatching { speechLauncher.launch(intent) } }, 2600L)
+    }
+    startProductVoice = {
+        awaitingProductVoice = true
+        val prompt = if (speechLanguage == "ru-RU") "Какой товар?" else "Який товар?"
+        tts.language = Locale.forLanguageTag(speechLanguage)
+        tts.speak(prompt, TextToSpeech.QUEUE_FLUSH, null, "product_prompt")
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        }
+        voiceHandler.postDelayed({
+            runCatching { speechLauncher.launch(intent) }.onFailure {
+                awaitingProductVoice = false
+                Toast.makeText(context, "Не удалось запустить диктовку товара.", Toast.LENGTH_LONG).show()
+            }
+        }, 1500L)
     }
     AlertDialog(
         containerColor = Panel,
@@ -586,9 +613,29 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                         }
                     }
                 }
+                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
                 Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
                 PaymentButtons(order) { order=it }
-                Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                    Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=12.sp, fontWeight=FontWeight.Bold)
+                    OutlinedButton(
+                        onClick={ startProductVoice?.invoke() },
+                        contentPadding=PaddingValues(horizontal=10.dp, vertical=4.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription=null, modifier=Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Добавить товар")
+                    }
+                }
+                order.products.forEachIndexed { index, product ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                        Text("${index + 1}. $product", modifier=Modifier.weight(1f), color=Silver, fontSize=13.sp)
+                        IconButton(onClick={ order=order.copy(products=order.products.filterIndexed { i, _ -> i != index }) }, modifier=Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription="Удалить позицию", tint=Red, modifier=Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (awaitingProductVoice) Text("Слушаю название товара...", color=Green, fontSize=12.sp)
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text(if(isEditing) "Сохранить изменения" else "Сохранить заказ")}},

@@ -249,11 +249,6 @@ private fun OrdersApp() {
                             contentDescription = "Логотип TAD AUTO",
                             modifier = Modifier.size(40.dp)
                         )
-                        Text(
-                            if (viewer) "TAD AUTO  /  ЗАКАЗ" else "TAD AUTO",
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.4.sp
-                        )
                     }
                 },
                 navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Image(painterResource(R.drawable.ic_home), contentDescription="На главный экран", modifier=Modifier.size(34.dp)) } },
@@ -788,17 +783,17 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     order = if (match != null) order.copy(city=match.groupValues[1].trim(), region=match.groupValues[2].trim())
                     else order.copy(city=capitalizePlace(value), region="")
                 },label={Text("Город (область)")},placeholder={Text("Харьков (Харьковская область)")},
-                    leadingIcon={Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(48.dp))},
+                    leadingIcon={Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(36.dp), contentScale=ContentScale.Fit)},
                     modifier=Modifier.fillMaxWidth(),singleLine=true)
                 OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},
-                    leadingIcon={Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(48.dp))},
+                    leadingIcon={Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(36.dp), contentScale=ContentScale.Fit)},
                     modifier=Modifier.fillMaxWidth(),singleLine=true)
                 val recipient = listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ")
                 OutlinedTextField(recipient,{ value ->
                     val parts=value.trim().split(Regex("""\s+"""),limit=2)
                     order=order.copy(surname=parts.firstOrNull().orEmpty(),firstName=parts.getOrNull(1).orEmpty(),middleName="")
                 },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},
-                    leadingIcon={Image(painterResource(R.drawable.ic_recipient), contentDescription=null, modifier=Modifier.size(48.dp))},
+                    leadingIcon={Image(painterResource(R.drawable.ic_recipient), contentDescription=null, modifier=Modifier.size(36.dp), contentScale=ContentScale.Fit)},
                     modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=formatPhoneNumber(it))}
                 val customerQuery = if (order.phone.filter { it.isDigit() }.length >= 3) order.phone.filter { it.isDigit() }.takeLast(10) else recipient.trim()
@@ -824,8 +819,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     }
                 }
                 Field("Сумма заказа, грн",order.amount,KeyboardType.Decimal){order=order.copy(amount=it)}
-                Field("Стоимость доставки, грн",order.deliveryCost,KeyboardType.Decimal){order=order.copy(deliveryCost=it)}
-                Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
+                                Text("Статус оплаты:",fontSize=13.sp,color=Color.Gray)
                 PaymentButtons(order) { order=it }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -917,7 +911,7 @@ private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,
         else -> null
     }
     OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
-        leadingIcon={if(fieldIcon != null) Image(painterResource(fieldIcon), contentDescription=null, modifier=Modifier.size(48.dp))},
+        leadingIcon={if(fieldIcon != null) Image(painterResource(fieldIcon), contentDescription=null, modifier=Modifier.size(36.dp), contentScale=ContentScale.Fit)},
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
 }
 

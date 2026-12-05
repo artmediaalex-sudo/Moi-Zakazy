@@ -679,7 +679,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
     val context = androidx.compose.ui.platform.LocalContext.current
     var order by remember { mutableStateOf(initial) }
     var voiceRaw by remember { mutableStateOf(initial.raw) }
-    var speechLanguage by remember { mutableStateOf("ru-RU") }
+    val speechLanguage = "ru-RU"
     var guidedStep by remember { mutableIntStateOf(-1) }
     var awaitingProductVoice by remember { mutableStateOf(false) }
     var editingProductIndex by remember { mutableIntStateOf(-1) }
@@ -781,10 +781,6 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PremiumMicButton(modifier = Modifier.weight(1f)) { startGuided?.invoke(0) }
-                    IconButton(onClick={speechLanguage=if(speechLanguage=="ru-RU") "uk-UA" else "ru-RU"}) {
-                        Image(painterResource(R.drawable.ic_settings), contentDescription="Язык распознавания: ${if(speechLanguage=="ru-RU") "русский" else "украинский"}",
-                            modifier=Modifier.size(34.dp))
-                    }
                 }
                 val cityRegion = order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else ""
                 OutlinedTextField(cityRegion,{ value ->

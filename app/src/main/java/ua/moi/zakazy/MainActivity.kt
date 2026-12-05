@@ -242,15 +242,7 @@ private fun OrdersApp() {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Carbon, titleContentColor = Silver, navigationIconContentColor = Silver, actionIconContentColor = Red),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_launcher_foreground),
-                            contentDescription = "Логотип TAD AUTO",
-                            modifier = Modifier.size(40.dp)
-                        )
-                    }
-                },
+                title = {},
                 navigationIcon = { if (viewer) IconButton(onClick={viewer=false}) { Image(painterResource(R.drawable.ic_home), contentDescription="На главный экран", modifier=Modifier.size(34.dp)) } },
             )
         },

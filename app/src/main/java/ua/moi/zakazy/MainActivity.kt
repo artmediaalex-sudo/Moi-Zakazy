@@ -396,14 +396,14 @@ private fun OrdersApp() {
                     verticalArrangement=Arrangement.spacedBy(9.dp)
                 ) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp), verticalAlignment=Alignment.CenterVertically) {
-                        OutlinedTextField(dateText, {dateText=it; selectedDate=it}, label={Text("Дата отправки")},
-                            leadingIcon={Image(painterResource(R.drawable.ic_calendar), contentDescription=null, modifier=Modifier.size(30.dp))},
+                        OutlinedTextField(dateText, {dateText=it; selectedDate=it},
+                            placeholder={Text("Дата отправки")},
                             modifier=Modifier.weight(1f), singleLine=true, shape=RoundedCornerShape(13.dp))
                         Image(
                             painter=painterResource(R.drawable.btn_date),
                             contentDescription="Выбрать дату",
                             contentScale=ContentScale.Fit,
-                            modifier=Modifier.width(66.dp).height(30.dp).combinedClickable(onClick={
+                            modifier=Modifier.width(88.dp).height(38.dp).combinedClickable(onClick={
                                 val now=Calendar.getInstance()
                                 DatePickerDialog(context, { _, year, month, day ->
                                     val chosen=String.format(Locale.getDefault(), "%02d.%02d.%04d", day, month + 1, year)
@@ -423,9 +423,11 @@ private fun OrdersApp() {
                             }
                         }
                     }
-                    OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth(),
-                        leadingIcon={Image(painterResource(R.drawable.btn_search), contentDescription=null,
-                            modifier=Modifier.width(66.dp).height(28.dp), contentScale=ContentScale.Fit)},
+                    OutlinedTextField(search, {search=it}, modifier=Modifier.fillMaxWidth().heightIn(min=64.dp),
+                        leadingIcon={Box(Modifier.width(108.dp).height(48.dp), contentAlignment=Alignment.Center) {
+                            Image(painterResource(R.drawable.btn_search), contentDescription=null,
+                                modifier=Modifier.width(98.dp).height(39.dp), contentScale=ContentScale.Fit)
+                        }},
                         placeholder={Text("Фамилия, город или телефон")}, singleLine=true,
                         shape=RoundedCornerShape(13.dp))
                     Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -607,7 +609,7 @@ private fun PremiumStatusChip(label: String, color: Color) {
 @Composable
 private fun PremiumMicButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Image(painterResource(R.drawable.btn_voice_input), contentDescription="Голосовой ввод",
-        contentScale=ContentScale.Fit, modifier=modifier.height(54.dp).combinedClickable(onClick=onClick))
+        contentScale=ContentScale.Fit, modifier=modifier.height(108.dp).combinedClickable(onClick=onClick))
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -664,8 +666,11 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
         "Оплачено" -> R.drawable.btn_paid
         else -> R.drawable.btn_my_delivery
     }
+    val grayscaleFilter = if (active) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+        androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+    )
     Image(painterResource(image), contentDescription=label, contentScale=ContentScale.Fit,
-        alpha=if(active) 1f else 0.62f,
+        colorFilter=grayscaleFilter,
         modifier=modifier.height(if(compact) 72.dp else 100.dp).combinedClickable(onClick=onClick))
 }
 
@@ -776,23 +781,6 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PremiumMicButton(modifier = Modifier.weight(1f)) { startGuided?.invoke(0) }
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Продиктуйте данные заказа")
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
-                                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                            }
-                            runCatching { speechLauncher.launch(intent) }
-                                .onFailure { Toast.makeText(context, "Не удалось запустить распознавание речи.", Toast.LENGTH_LONG).show() }
-                        },
-                        modifier = Modifier.weight(1f).height(54.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
-                    ) {
-                        Text("ТЕКСТ", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
                     IconButton(onClick={speechLanguage=if(speechLanguage=="ru-RU") "uk-UA" else "ru-RU"}) {
                         Image(painterResource(R.drawable.ic_settings), contentDescription="Язык распознавания: ${if(speechLanguage=="ru-RU") "русский" else "украинский"}",
                             modifier=Modifier.size(34.dp))
@@ -804,17 +792,17 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                     order = if (match != null) order.copy(city=match.groupValues[1].trim(), region=match.groupValues[2].trim())
                     else order.copy(city=capitalizePlace(value), region="")
                 },label={Text("Город (область)")},placeholder={Text("Харьков (Харьковская область)")},
-                    leadingIcon={Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(30.dp))},
+                    leadingIcon={Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(48.dp))},
                     modifier=Modifier.fillMaxWidth(),singleLine=true)
                 OutlinedTextField(order.branch,{order=order.copy(branch=it)},label={Text("НП - отделение / номер накладной")},placeholder={Text("Например: 3 или 44595")},
-                    leadingIcon={Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))},
+                    leadingIcon={Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(48.dp))},
                     modifier=Modifier.fillMaxWidth(),singleLine=true)
                 val recipient = listOf(order.surname,order.firstName).filter{it.isNotBlank()}.joinToString(" ")
                 OutlinedTextField(recipient,{ value ->
                     val parts=value.trim().split(Regex("""\s+"""),limit=2)
                     order=order.copy(surname=parts.firstOrNull().orEmpty(),firstName=parts.getOrNull(1).orEmpty(),middleName="")
                 },label={Text("Фамилия и имя")},placeholder={Text("Иванов Сергей")},
-                    leadingIcon={Image(painterResource(R.drawable.ic_recipient), contentDescription=null, modifier=Modifier.size(30.dp))},
+                    leadingIcon={Image(painterResource(R.drawable.ic_recipient), contentDescription=null, modifier=Modifier.size(48.dp))},
                     modifier=Modifier.fillMaxWidth(),singleLine=true)
                 Field("Телефон",order.phone,KeyboardType.Phone){order=order.copy(phone=formatPhoneNumber(it))}
                 val customerQuery = if (order.phone.filter { it.isDigit() }.length >= 3) order.phone.filter { it.isDigit() }.takeLast(10) else recipient.trim()
@@ -856,9 +844,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
                         colors=ButtonDefaults.outlinedButtonColors(contentColor=Silver),
                         contentPadding=PaddingValues(horizontal=10.dp, vertical=0.dp)
                     ) {
-                        Image(painterResource(R.drawable.ic_add), contentDescription=null, modifier=Modifier.size(28.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Добавить товар", fontSize=13.sp, maxLines=1, softWrap=false)
+                        Image(painterResource(R.drawable.ic_add), contentDescription="Добавить товар", modifier=Modifier.size(32.dp))
                     }
                 }
                 order.products.forEachIndexed { index, product ->
@@ -935,7 +921,7 @@ private fun Field(label:String,value:String,type:KeyboardType=KeyboardType.Text,
         else -> null
     }
     OutlinedTextField(value,onValue,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true,
-        leadingIcon={if(fieldIcon != null) Image(painterResource(fieldIcon), contentDescription=null, modifier=Modifier.size(30.dp))},
+        leadingIcon={if(fieldIcon != null) Image(painterResource(fieldIcon), contentDescription=null, modifier=Modifier.size(48.dp))},
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=type))
 }
 

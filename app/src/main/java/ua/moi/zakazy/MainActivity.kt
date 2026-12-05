@@ -294,7 +294,7 @@ private fun OrdersApp() {
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.ic_info), contentDescription=null, modifier=Modifier.size(28.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("\${order.date}  •  ЗАКАЗ \${safeIndex+1} ИЗ \${current.size}", color=Muted, fontSize=14.sp, fontWeight=FontWeight.SemiBold)
+                    Text("${order.date}  •  ЗАКАЗ ${safeIndex+1} ИЗ ${current.size}", color=Muted, fontSize=14.sp, fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick={persist(orders.map { if(it.id==order.id) it.copy(isFavorite=!it.isFavorite) else it })}) {
                         Image(painterResource(R.drawable.ic_favorite), contentDescription=if(order.isFavorite) "Убрать из избранного" else "В избранное", modifier=Modifier.size(34.dp))
@@ -306,7 +306,7 @@ private fun OrdersApp() {
                 }
                 Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))
-                    Text("НП \${order.branch.ifBlank { "—" }}", fontSize=20.sp)
+                    Text("НП ${order.branch.ifBlank { "—" }}", fontSize=20.sp)
                 }
                 HorizontalDivider(color=Color(0xFF394657))
                 Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -321,7 +321,7 @@ private fun OrdersApp() {
                         Toast.makeText(context, "Телефон скопирован", Toast.LENGTH_SHORT).show()
                     }) { Image(painterResource(R.drawable.ic_copy), contentDescription="Скопировать телефон", modifier=Modifier.size(34.dp)) }
                     IconButton(onClick={
-                        val shareText=listOf("Заказ \${safeIndex+1}", order.city, order.branch, order.phone, order.amount)
+                        val shareText=listOf("Заказ ${safeIndex+1}", order.city, order.branch, order.phone, order.amount)
                             .filter { it.isNotBlank() }.joinToString("\\n")
                         val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }
                         context.startActivity(Intent.createChooser(send, "Поделиться заказом"))
@@ -330,11 +330,11 @@ private fun OrdersApp() {
                 HorizontalDivider()
                 if (order.amount.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Image(painterResource(R.drawable.ic_amount), contentDescription=null, modifier=Modifier.size(32.dp))
-                    Text("Сумма заказа: \${order.amount} грн", fontSize=22.sp)
+                    Text("Сумма заказа: ${order.amount} грн", fontSize=22.sp)
                 }
                 if (order.deliveryCost.isNotBlank()) Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Image(painterResource(R.drawable.ic_delivery), contentDescription=null, modifier=Modifier.size(32.dp))
-                    Text("Доставка: \${order.deliveryCost} грн", fontSize=18.sp)
+                    Text("Доставка: ${order.deliveryCost} грн", fontSize=18.sp)
                 }
                 if (order.products.isNotEmpty()) {
                     Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -343,7 +343,7 @@ private fun OrdersApp() {
                             Spacer(Modifier.width(8.dp))
                             Text("СОСТАВ ЗАКАЗА", color=Muted, fontSize=11.sp, fontWeight=FontWeight.Bold)
                         }
-                        order.products.forEachIndexed { i, product -> Text("\${i + 1}. $product", color=Silver, fontSize=12.sp, lineHeight=15.sp) }
+                        order.products.forEachIndexed { i, product -> Text("${i + 1}. $product", color=Silver, fontSize=12.sp, lineHeight=15.sp) }
                     }
                 }
                 IconButton(onClick={editingOrder=order}, modifier=Modifier.align(Alignment.End).size(36.dp)) {

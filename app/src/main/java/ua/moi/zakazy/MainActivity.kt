@@ -651,61 +651,41 @@ private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Or
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, enabled: Boolean = true, onClick:()->Unit) {
     val buttonShape = RoundedCornerShape(16.dp)
     Box(
-        modifier=modifier.height(72.dp),
+        modifier=modifier.height(72.dp)
+            .background(
+                if (active) androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(color, color.copy(alpha=0.92f), color.copy(alpha=0.82f))
+                ) else androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF34495C), Color(0xFF1B2A3A), Color(0xFF101A27))
+                ),
+                buttonShape
+            )
+            .border(
+                width=if (active) 2.dp else 1.dp,
+                color=if (active) color else Color(0xFF526579),
+                shape=buttonShape
+            )
+            .combinedClickable(enabled=enabled, onClick=onClick),
         contentAlignment=Alignment.Center
     ) {
-        if (active) {
-            // Broad, soft halo around the entire button rather than a drop shadow underneath.
-            Box(
-                Modifier.fillMaxSize()
-                    .padding(horizontal=3.dp, vertical=3.dp)
-                    .blur(20.dp)
-                    .background(color.copy(alpha=0.92f), buttonShape)
-            )
-            Box(
-                Modifier.fillMaxSize()
-                    .padding(horizontal=5.dp, vertical=5.dp)
-                    .blur(9.dp)
-                    .background(color.copy(alpha=0.78f), buttonShape)
-            )
-        }
-        Box(
-            modifier=Modifier.fillMaxSize()
-                .background(
-                    if (active) androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(color.copy(alpha=0.52f), Color(0xFF1B2A3A), color.copy(alpha=0.28f))
-                    ) else androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(Color(0xFF34495C), Color(0xFF1B2A3A), Color(0xFF101A27))
-                    ),
-                    buttonShape
+        Text(
+            text=label,
+            color=Color.White,
+            fontSize=if (compact) 9.sp else 10.sp,
+            fontWeight=FontWeight.Black,
+            maxLines=1,
+            softWrap=false,
+            textAlign=TextAlign.Center,
+            letterSpacing=(-0.35).sp,
+            style=TextStyle(
+                shadow=Shadow(
+                    color=if (active) Color.Black.copy(alpha=0.55f) else Color.Black,
+                    blurRadius=if (active) 5f else 2f,
+                    offset=Offset(0f, 0f)
                 )
-                .border(
-                    width=if (active) 2.dp else 1.dp,
-                    color=if (active) color.copy(alpha=0.98f) else Color(0xFF526579),
-                    shape=buttonShape
-                )
-                .combinedClickable(enabled=enabled, onClick=onClick),
-            contentAlignment=Alignment.Center
-        ) {
-            Text(
-                text=label,
-                color=Color.White,
-                fontSize=if (compact) 9.sp else 10.sp,
-                fontWeight=FontWeight.Black,
-                maxLines=1,
-                softWrap=false,
-                textAlign=TextAlign.Center,
-                letterSpacing=(-0.35).sp,
-                style=TextStyle(
-                    shadow=Shadow(
-                        color=if (active) color.copy(alpha=0.95f) else Color.Black,
-                        blurRadius=if (active) 9f else 2f,
-                        offset=Offset(0f, 0f)
-                    )
-                ),
-                modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp)
-            )
-        }
+            ),
+            modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp)
+        )
     }
 }
 @Composable

@@ -137,6 +137,7 @@ data class Order(
     val isCod: Boolean = false,
     val isPaid: Boolean = false,
     val myDelivery: Boolean = false,
+    val isPromPaid: Boolean = false,
     val isFavorite: Boolean = false,
     val products: List<String> = emptyList()
 ) {
@@ -145,7 +146,7 @@ data class Order(
         put("branch", branch); put("surname", surname); put("firstName", firstName)
         put("middleName", middleName); put("phone", phone); put("amount", amount)
         put("deliveryCost", deliveryCost); put("raw", raw); put("isCod", isCod)
-        put("isPaid", isPaid); put("myDelivery", myDelivery); put("isFavorite", isFavorite)
+        put("isPaid", isPaid); put("myDelivery", myDelivery); put("isPromPaid", isPromPaid); put("isFavorite", isFavorite)
         put("products", JSONArray(products))
     }
     companion object {
@@ -156,7 +157,7 @@ data class Order(
             middleName=o.optString("middleName"), phone=formatPhoneNumber(o.optString("phone")),
             amount=o.optString("amount"), deliveryCost=o.optString("deliveryCost"),
             raw=o.optString("raw"), isCod=o.optBoolean("isCod"),
-            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery"), isFavorite=o.optBoolean("isFavorite"),
+            isPaid=o.optBoolean("isPaid"), myDelivery=o.optBoolean("myDelivery"), isPromPaid=o.optBoolean("isPromPaid"), isFavorite=o.optBoolean("isFavorite"),
             products=(0 until (o.optJSONArray("products")?.length() ?: 0)).map { o.optJSONArray("products")!!.optString(it) }
         )
     }
@@ -617,48 +618,49 @@ private fun GlossyActionButton(label: String, color: Color, modifier: Modifier =
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Order)->Unit) {
-    if (compact) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f), compact=true) {
-                onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
-            }
-            PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f), compact=true) {
-                onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
-            }
-            PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f), compact=true) {
-                onChange(order.copy(myDelivery=!order.myDelivery))
-            }
+    val promActive = order.isPromPaid
+    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f), compact=true, enabled=!promActive) {
+            if (!promActive) onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
         }
-        if (order.isCod && order.amount.isNotBlank()) Text("Наложенный платёж: ${order.amount} грн", color=Red, fontWeight=FontWeight.Bold, fontSize=12.sp)
-    } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f), compact=true) {
-                onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
-            }
-            PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f), compact=true) {
-                onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
-            }
-            PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f), compact=true) {
-                onChange(order.copy(myDelivery=!order.myDelivery))
-            }
+        PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f), compact=true, enabled=!promActive) {
+            if (!promActive) onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
+        }
+        PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f), compact=true, enabled=!promActive) {
+            if (!promActive) onChange(order.copy(myDelivery=!order.myDelivery))
+        }
+        PaymentButton("Пром оплата", order.isPromPaid, DeepBlue, Modifier.weight(1f), compact=true) {
+            val enableProm = !order.isPromPaid
+            onChange(order.copy(
+                isPromPaid=enableProm,
+                isCod=if (enableProm) false else order.isCod,
+                isPaid=if (enableProm) false else order.isPaid,
+                myDelivery=if (enableProm) false else order.myDelivery
+            ))
         }
     }
+    if (order.isCod && order.amount.isNotBlank()) Text("Наложенный платёж: ${order.amount} грн", color=Red, fontWeight=FontWeight.Bold, fontSize=12.sp)
 }
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, onClick:()->Unit) {
+private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, enabled: Boolean = true, onClick:()->Unit) {
     val image = when (label) {
         "Наложенный платёж" -> R.drawable.btn_cod
-        "Оплачено" -> R.drawable.btn_paid
+        "Оплачено", "Пром оплата" -> R.drawable.btn_paid
         else -> R.drawable.btn_my_delivery
     }
     val grayscaleFilter = if (active) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
         androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
     )
+    val finalColorFilter = when {
+        !active -> grayscaleFilter
+        label == "Пром оплата" -> androidx.compose.ui.graphics.ColorFilter.tint(DeepBlue)
+        else -> null
+    }
     Image(painterResource(image), contentDescription=label, contentScale=ContentScale.Fit,
-        colorFilter=grayscaleFilter,
-        modifier=modifier.height(if(compact) 72.dp else 100.dp).combinedClickable(onClick=onClick))
+        colorFilter=finalColorFilter,
+        modifier=modifier.height(if(compact) 72.dp else 100.dp).combinedClickable(enabled=enabled, onClick=onClick))
 }
 
 @Composable

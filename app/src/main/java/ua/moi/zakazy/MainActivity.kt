@@ -82,6 +82,7 @@ private val Red = Color(0xFFFF343B)
 private val Green = Color(0xFF25C46A)
 private val Orange = Color(0xFFDA7A42)
 private val NeonBlue = Color(0xFF39BDF8)
+private val NeonPurple = Color(0xFFB026FF)
 private val DeepBlue = Color(0xFF075B91)
 private val Carbon = Color(0xFF070B12)
 private val Panel = Color(0xFF101A29)
@@ -659,7 +660,7 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
     )
     val finalColorFilter = when {
         label == "ПРОМ" && active -> androidx.compose.ui.graphics.ColorFilter.tint(
-            NeonBlue, androidx.compose.ui.graphics.BlendMode.Modulate
+            NeonPurple, androidx.compose.ui.graphics.BlendMode.SrcIn
         )
         active -> null
         else -> grayscaleFilter
@@ -670,7 +671,7 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
             .height(72.dp)
             .then(if (label == "ПРОМ" && active) Modifier.shadow(
                 elevation=18.dp, shape=buttonShape, clip=false,
-                ambientColor=NeonBlue, spotColor=NeonBlue
+                ambientColor=NeonPurple, spotColor=NeonPurple
             ) else Modifier)
             .combinedClickable(enabled=enabled, onClick=onClick),
         contentAlignment=Alignment.Center

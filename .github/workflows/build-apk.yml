@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,9 +27,18 @@ jobs:
           curl -L --fail --retry 3 https://github.com/tesseract-ocr/tessdata_fast/raw/refs/heads/main/ukr.traineddata -o app/src/main/assets/tessdata/ukr.traineddata
       - name: Build debug APK
         run: gradle assembleDebug
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MoiZakazy-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-build-${{ github.run_number }}
+          name: TAD AUTO APK build #${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

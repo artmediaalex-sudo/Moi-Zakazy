@@ -297,8 +297,7 @@ private fun OrdersApp() {
                     Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(30.dp))
                     Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=26.sp, fontWeight=FontWeight.Bold)
                 }
-                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {                    Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))
                     Text("НП ${order.branch.ifBlank { "—" }}", fontSize=20.sp)
                 }
                 HorizontalDivider(color=Color(0xFF394657))
@@ -597,7 +596,6 @@ private fun PremiumStatusChip(label: String, color: Color) {
         Text(label, color=Color.White, fontSize=8.sp, fontWeight=FontWeight.Black, letterSpacing=0.4.sp)
     }
 }
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PremiumMicButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -650,50 +648,49 @@ private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Or
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, enabled: Boolean = true, onClick:()->Unit) {
-    val image = when (label) {
-        "НАЛОЖКА" -> R.drawable.btn_cod
-        "ОПЛАТА", "ПРОМ" -> R.drawable.btn_paid
-        else -> R.drawable.btn_my_delivery
-    }
-    val grayscaleFilter = if (active) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-        androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
-    )
-    val finalColorFilter = when {
-        label == "ПРОМ" && active -> androidx.compose.ui.graphics.ColorFilter.tint(
-            NeonPurple, androidx.compose.ui.graphics.BlendMode.SrcIn
-        )
-        active -> null
-        else -> grayscaleFilter
-    }
-    val buttonShape = RoundedCornerShape(18.dp)
+    val buttonShape = RoundedCornerShape(16.dp)
+    val glow = NeonBlue
     Box(
         modifier=modifier
             .height(72.dp)
-            .then(if (label == "ПРОМ" && active) Modifier.shadow(
-                elevation=18.dp, shape=buttonShape, clip=false,
-                ambientColor=NeonPurple, spotColor=NeonPurple
-            ) else Modifier)
+            .shadow(
+                elevation=if (active) 18.dp else 3.dp,
+                shape=buttonShape,
+                clip=false,
+                ambientColor=if (active) glow else Color(0xFF26394A),
+                spotColor=if (active) glow else Color(0xFF26394A)
+            )
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF34495C), Color(0xFF1B2A3A), Color(0xFF101A27))
+                ),
+                buttonShape
+            )
+            .border(
+                width=if (active) 1.5.dp else 1.dp,
+                color=if (active) glow else Color(0xFF526579),
+                shape=buttonShape
+            )
             .combinedClickable(enabled=enabled, onClick=onClick),
         contentAlignment=Alignment.Center
     ) {
-        Image(
-            painterResource(image),
-            contentDescription=label,
-            contentScale=ContentScale.Fit,
-            colorFilter=finalColorFilter,
-            modifier=Modifier.fillMaxSize()
-        )
         Text(
             text=label,
             color=Color.White,
-            fontSize=9.sp,
+            fontSize=if (compact) 9.sp else 10.sp,
             fontWeight=FontWeight.Black,
             maxLines=1,
             softWrap=false,
             textAlign=TextAlign.Center,
-            letterSpacing=(-0.4).sp,
-            style=TextStyle(shadow=Shadow(color=Color.Black, blurRadius=5f, offset=Offset(1f,2f))),
-            modifier=Modifier.fillMaxWidth().padding(horizontal=1.dp)
+            letterSpacing=(-0.35).sp,
+            style=TextStyle(
+                shadow=Shadow(
+                    color=if (active) Color(0xFF071521) else Color.Black,
+                    blurRadius=2f,
+                    offset=Offset(1.5f, 2.5f)
+                )
+            ),
+            modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp)
         )
     }
 }
@@ -897,8 +894,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
             }
         },
         confirmButton={Button(onClick={onSave(order)}){Text(if(isEditing) "Сохранить изменения" else "Сохранить заказ")}},
-        dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}}
-    )
+        dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}}    )
     if (editingProductIndex >= 0) {
         AlertDialog(
             containerColor = Panel,

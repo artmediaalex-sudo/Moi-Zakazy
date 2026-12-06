@@ -657,27 +657,36 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
     val grayscaleFilter = if (active) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
         androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
     )
-    val finalColorFilter = when {
-        !active -> grayscaleFilter
-        label == "ПРОМ" -> androidx.compose.ui.graphics.ColorFilter.tint(DeepBlue)
-        else -> null
-    }
+    val finalColorFilter = if (active) null else grayscaleFilter
     Box(
         modifier=modifier.height(72.dp).combinedClickable(enabled=enabled, onClick=onClick),
         contentAlignment=Alignment.Center
     ) {
-        Image(painterResource(image), contentDescription=label, contentScale=ContentScale.Fit,
-            colorFilter=finalColorFilter, modifier=Modifier.fillMaxSize())
+        Image(
+            painterResource(image),
+            contentDescription=label,
+            contentScale=ContentScale.Fit,
+            colorFilter=finalColorFilter,
+            modifier=Modifier.fillMaxSize()
+        )
+        if (label == "ПРОМ" && active) {
+            Box(
+                Modifier.fillMaxSize()
+                    .padding(2.dp)
+                    .border(2.dp, DeepBlue, RoundedCornerShape(18.dp))
+            )
+        }
         Text(
             text=label,
             color=Color.White,
-            fontSize=if (label=="МОЯ ОПЛАТА") 9.sp else 11.sp,
+            fontSize=11.sp,
             fontWeight=FontWeight.Black,
             maxLines=1,
             softWrap=false,
             textAlign=TextAlign.Center,
+            letterSpacing=(-0.25).sp,
             style=TextStyle(shadow=Shadow(color=Color.Black, blurRadius=5f, offset=Offset(1f,2f))),
-            modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp)
+            modifier=Modifier.fillMaxWidth().padding(horizontal=1.dp)
         )
     }
 }

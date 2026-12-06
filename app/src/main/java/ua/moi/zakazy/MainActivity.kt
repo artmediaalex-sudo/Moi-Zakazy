@@ -619,35 +619,35 @@ private fun GlossyActionButton(label: String, color: Color, modifier: Modifier =
 @Composable
 private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Order)->Unit) {
     val promActive = order.isPromPaid
-    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        PaymentButton("Наложенный платёж", order.isCod, Red, Modifier.weight(1f), compact=true, enabled=!promActive) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+        PaymentButton("НАЛОЖКА", order.isCod, Red, Modifier.weight(1f), compact=true, enabled=!promActive) {
             if (!promActive) onChange(order.copy(isCod=!order.isCod, isPaid=if(!order.isCod) false else order.isPaid))
         }
-        PaymentButton("Оплачено", order.isPaid, Green, Modifier.weight(1f), compact=true, enabled=!promActive) {
+        PaymentButton("ОПЛАТА", order.isPaid, Green, Modifier.weight(1f), compact=true, enabled=!promActive) {
             if (!promActive) onChange(order.copy(isPaid=!order.isPaid, isCod=if(!order.isPaid) false else order.isCod))
         }
-        PaymentButton("Моя оплата", order.myDelivery, Orange, Modifier.weight(1f), compact=true, enabled=!promActive) {
+        PaymentButton("МОЯ ОПЛАТА", order.myDelivery, Orange, Modifier.weight(1f), compact=true, enabled=!promActive) {
             if (!promActive) onChange(order.copy(myDelivery=!order.myDelivery))
         }
-        PaymentButton("Пром оплата", order.isPromPaid, DeepBlue, Modifier.weight(1f), compact=true) {
+        PaymentButton("ПРОМ", order.isPromPaid, DeepBlue, Modifier.weight(1f), compact=true) {
             val enableProm = !order.isPromPaid
             onChange(order.copy(
                 isPromPaid=enableProm,
+                isPaid=enableProm,
                 isCod=if (enableProm) false else order.isCod,
-                isPaid=if (enableProm) false else order.isPaid,
                 myDelivery=if (enableProm) false else order.myDelivery
             ))
         }
     }
-    if (order.isCod && order.amount.isNotBlank()) Text("Наложенный платёж: ${order.amount} грн", color=Red, fontWeight=FontWeight.Bold, fontSize=12.sp)
+    if (order.isCod && order.amount.isNotBlank()) Text("НАЛОЖКА: ${order.amount} грн", color=Red, fontWeight=FontWeight.Bold, fontSize=12.sp)
 }
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, enabled: Boolean = true, onClick:()->Unit) {
     val image = when (label) {
-        "Наложенный платёж" -> R.drawable.btn_cod
-        "Оплачено", "Пром оплата" -> R.drawable.btn_paid
+        "НАЛОЖКА" -> R.drawable.btn_cod
+        "ОПЛАТА", "ПРОМ" -> R.drawable.btn_paid
         else -> R.drawable.btn_my_delivery
     }
     val grayscaleFilter = if (active) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
@@ -655,12 +655,27 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
     )
     val finalColorFilter = when {
         !active -> grayscaleFilter
-        label == "Пром оплата" -> androidx.compose.ui.graphics.ColorFilter.tint(DeepBlue)
+        label == "ПРОМ" -> androidx.compose.ui.graphics.ColorFilter.tint(DeepBlue)
         else -> null
     }
-    Image(painterResource(image), contentDescription=label, contentScale=ContentScale.Fit,
-        colorFilter=finalColorFilter,
-        modifier=modifier.height(if(compact) 72.dp else 100.dp).combinedClickable(enabled=enabled, onClick=onClick))
+    Box(
+        modifier=modifier.height(72.dp).combinedClickable(enabled=enabled, onClick=onClick),
+        contentAlignment=Alignment.Center
+    ) {
+        Image(painterResource(image), contentDescription=label, contentScale=ContentScale.Fit,
+            colorFilter=finalColorFilter, modifier=Modifier.fillMaxSize())
+        Text(
+            text=label,
+            color=Color.White,
+            fontSize=if (label=="МОЯ ОПЛАТА") 9.sp else 11.sp,
+            fontWeight=FontWeight.Black,
+            maxLines=1,
+            softWrap=false,
+            textAlign=TextAlign.Center,
+            style=TextStyle(shadow=Shadow(color=Color.Black, blurRadius=5f, offset=Offset(1f,2f))),
+            modifier=Modifier.fillMaxWidth().padding(horizontal=2.dp)
+        )
+    }
 }
 
 @Composable

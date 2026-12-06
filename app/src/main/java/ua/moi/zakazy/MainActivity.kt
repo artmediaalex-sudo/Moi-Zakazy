@@ -297,8 +297,7 @@ private fun OrdersApp() {
                     Image(painterResource(R.drawable.ic_city), contentDescription=null, modifier=Modifier.size(30.dp))
                     Text(order.city + if (order.region.isNotBlank()) " (" + order.region + ")" else "", fontSize=26.sp, fontWeight=FontWeight.Bold)
                 }
-                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {                    Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))
-                    Text("НП ${order.branch.ifBlank { "—" }}", fontSize=20.sp)
+                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {                    Image(painterResource(R.drawable.ic_branch), contentDescription=null, modifier=Modifier.size(30.dp))                    Text("НП ${order.branch.ifBlank { "—" }}", fontSize=20.sp)
                 }
                 HorizontalDivider(color=Color(0xFF394657))
                 Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -597,8 +596,7 @@ private fun PremiumStatusChip(label: String, color: Color) {
     }
 }
 @OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PremiumMicButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+@Composableprivate fun PremiumMicButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     Image(painterResource(R.drawable.btn_voice_input), contentDescription="Голосовой ввод",
         contentScale=ContentScale.Fit, modifier=modifier.height(108.dp).combinedClickable(onClick=onClick))
 }
@@ -632,7 +630,7 @@ private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Or
         PaymentButton("МОЯ ОПЛАТА", order.myDelivery, Orange, Modifier.weight(1f), compact=true, enabled=!promActive) {
             if (!promActive) onChange(order.copy(myDelivery=!order.myDelivery))
         }
-        PaymentButton("ПРОМ", order.isPromPaid, DeepBlue, Modifier.weight(1f), compact=true) {
+        PaymentButton("ПРОМ", order.isPromPaid, NeonPurple, Modifier.weight(1f), compact=true) {
             val enableProm = !order.isPromPaid
             onChange(order.copy(
                 isPromPaid=enableProm,
@@ -649,7 +647,7 @@ private fun PaymentButtons(order: Order, compact: Boolean = false, onChange: (Or
 @OptIn(ExperimentalFoundationApi::class)
 private fun PaymentButton(label: String, active: Boolean, color: Color, modifier: Modifier, compact: Boolean = false, enabled: Boolean = true, onClick:()->Unit) {
     val buttonShape = RoundedCornerShape(16.dp)
-    val glow = NeonBlue
+    val glow = color
     Box(
         modifier=modifier
             .height(72.dp)
@@ -668,7 +666,7 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
             )
             .border(
                 width=if (active) 1.5.dp else 1.dp,
-                color=if (active) glow else Color(0xFF526579),
+                color=if (active) Color.Transparent else Color(0xFF526579),
                 shape=buttonShape
             )
             .combinedClickable(enabled=enabled, onClick=onClick),
@@ -897,8 +895,7 @@ private fun OrderEditor(initial: Order, knownOrders: List<Order>, isEditing: Boo
         dismissButton={TextButton(onClick=onDismiss){Text("Отмена")}}    )
     if (editingProductIndex >= 0) {
         AlertDialog(
-            containerColor = Panel,
-            titleContentColor = Silver,
+            containerColor = Panel,            titleContentColor = Silver,
             textContentColor = Silver,
             onDismissRequest = { editingProductIndex = -1 },
             title = { Text("РЕДАКТИРОВАТЬ ТОВАР", fontWeight = FontWeight.Bold) },

@@ -657,9 +657,22 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
     val grayscaleFilter = if (active) null else androidx.compose.ui.graphics.ColorFilter.colorMatrix(
         androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
     )
-    val finalColorFilter = if (active) null else grayscaleFilter
+    val finalColorFilter = when {
+        label == "ПРОМ" && active -> androidx.compose.ui.graphics.ColorFilter.tint(
+            NeonBlue, androidx.compose.ui.graphics.BlendMode.Modulate
+        )
+        active -> null
+        else -> grayscaleFilter
+    }
+    val buttonShape = RoundedCornerShape(18.dp)
     Box(
-        modifier=modifier.height(72.dp).combinedClickable(enabled=enabled, onClick=onClick),
+        modifier=modifier
+            .height(72.dp)
+            .then(if (label == "ПРОМ" && active) Modifier.shadow(
+                elevation=18.dp, shape=buttonShape, clip=false,
+                ambientColor=NeonBlue, spotColor=NeonBlue
+            ) else Modifier)
+            .combinedClickable(enabled=enabled, onClick=onClick),
         contentAlignment=Alignment.Center
     ) {
         Image(
@@ -669,22 +682,15 @@ private fun PaymentButton(label: String, active: Boolean, color: Color, modifier
             colorFilter=finalColorFilter,
             modifier=Modifier.fillMaxSize()
         )
-        if (label == "ПРОМ" && active) {
-            Box(
-                Modifier.fillMaxSize()
-                    .padding(2.dp)
-                    .border(2.dp, DeepBlue, RoundedCornerShape(18.dp))
-            )
-        }
         Text(
             text=label,
             color=Color.White,
-            fontSize=11.sp,
+            fontSize=9.sp,
             fontWeight=FontWeight.Black,
             maxLines=1,
             softWrap=false,
             textAlign=TextAlign.Center,
-            letterSpacing=(-0.25).sp,
+            letterSpacing=(-0.4).sp,
             style=TextStyle(shadow=Shadow(color=Color.Black, blurRadius=5f, offset=Offset(1f,2f))),
             modifier=Modifier.fillMaxWidth().padding(horizontal=1.dp)
         )
